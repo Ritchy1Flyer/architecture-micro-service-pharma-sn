@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# PharmaSN — orchestration Docker Compose
+#
+# Ports hôte exposés :
+#   ${GATEWAY_PORT:-8080}          → trafic applicatif (Traefik web)
+#   ${TRAEFIK_DASHBOARD_PORT:-8081} → dashboard Traefik
+#
+# Seule la Gateway expose des ports. Tous les services sont sur pharma-net.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Infra transverse ────────────────────────────────────────────────────────
+
+  gateway:
+    image: traefik:v2.11
+    container_name: pharma-gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+      - "${TRAEFIK_DASHBOARD_PORT:-8081}:8080"
+    volumes:
+      - "./gateway/traefik.yml:/etc/traefik/traefik.yml:ro"
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: pharma-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - "./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/10-pharma.conf:ro"
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      # UI de management RabbitMQ accessible via la Gateway sous /rabbitmq/
+      - "traefik.http.routers.rabbitmq-mgmt.rule=PathPrefix(`/rabbitmq`)"
+      - "traefik.http.routers.rabbitmq-mgmt.entrypoints=web"
+      - "traefik.http.services.rabbitmq-mgmt.loadbalancer.server.port=15672"
+
+  # ── Services applicatifs (ajoutés vague par vague) ──────────────────────────
+  # Vague 1 : auth, pharmacie, catalogue
+  # Vague 2 : stock, recherche
+  # Vague 3 : integration, notifications
+
+# ── Réseau interne ──────────────────────────────────────────────────────────
+networks:
+  pharma-net:
+    driver: bridge
+
+# ── Volumes persistants ─────────────────────────────────────────────────────
+volumes:
+  rabbitmq_data:

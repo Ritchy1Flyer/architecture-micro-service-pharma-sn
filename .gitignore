@@ -1,0 +1,37 @@
+# ── Secrets ───────────────────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── Laravel ───────────────────────────────────────────────────────────────────
+vendor/
+storage/framework/cache/
+storage/framework/sessions/
+storage/framework/views/
+storage/logs/
+bootstrap/cache/
+*.cache
+
+# ── Node ──────────────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-error.log
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+dist/
+*.egg-info/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+
+# ── Système / IDE ─────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Docker overrides locaux ───────────────────────────────────────────────────
+docker-compose.override.yml

@@ -1,0 +1,26 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Traefik v2 — configuration statique
+# ─────────────────────────────────────────────────────────────────────────────
+
+log:
+  level: INFO
+
+# Dashboard — DEV UNIQUEMENT (insecure). Désactiver en production.
+api:
+  dashboard: true
+  insecure: true
+
+# Points d'entrée
+entryPoints:
+  web:
+    address: ":80"
+
+# Découverte automatique des services via labels Docker
+providers:
+  docker:
+    exposedByDefault: false
+    network: pharma-net
+    watch: true
+
+# Ping pour le healthcheck
+ping: {}
