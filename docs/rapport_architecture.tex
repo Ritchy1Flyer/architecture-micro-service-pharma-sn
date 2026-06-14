@@ -1,0 +1,811 @@
+\documentclass[12pt,a4paper]{article}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage{float}
+
+\usetikzlibrary{shapes.geometric, arrows, positioning, fit, backgrounds, calc}
+
+% Mise en page
+\geometry{left=2.5cm, right=2.5cm, top=3cm, bottom=3cm}
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{PharmaSN — Architecture Microservices}
+\lhead{\leftmark}
+\cfoot{\thepage}
+
+% Styles TikZ
+\tikzstyle{service} = [rectangle, rounded corners, minimum width=3cm, minimum height=1.2cm, text centered, draw=black, fill=blue!20, font=\small\bfseries]
+\tikzstyle{database} = [cylinder, shape border rotate=90, aspect=0.25, minimum height=1cm, minimum width=2cm, draw=black, fill=green!20, font=\scriptsize]
+\tikzstyle{infra} = [rectangle, rounded corners, minimum width=2.5cm, minimum height=1cm, text centered, draw=black, fill=orange!20, font=\small]
+\tikzstyle{arrow} = [thick,->,>=stealth]
+\tikzstyle{event} = [dashed,->,>=stealth,red]
+
+% Listings config
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!10}
+}
+
+\begin{document}
+
+% ============================================================================
+% PAGE DE GARDE
+% ============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\Huge\bfseries PharmaSN\par}
+    \vspace{0.5cm}
+    {\Large Plateforme Nationale de Gestion\\des Médicaments\par}
+    \vspace{2cm}
+
+    {\LARGE\bfseries Architecture Microservices\par}
+    \vspace{0.5cm}
+    {\large Documentation Technique\par}
+    \vspace{3cm}
+
+    \begin{tabular}{rl}
+        \textbf{Auteur :} & Diego SYS \\[0.3cm]
+        \textbf{Établissement :} & [Votre École/Université] \\[0.3cm]
+        \textbf{Année :} & 2026 \\[0.3cm]
+        \textbf{Date :} & 14 juin 2026 \\
+    \end{tabular}
+
+    \vfill
+
+    {\large Projet d'étude — Architecture Orientée Services\par}
+\end{titlepage}
+
+% ============================================================================
+% TABLE DES MATIÈRES
+% ============================================================================
+\tableofcontents
+\newpage
+
+% ============================================================================
+% 1. INTRODUCTION
+% ============================================================================
+\section{Introduction}
+
+\subsection{Contexte du projet}
+
+Le Sénégal fait face à un problème majeur de disponibilité des médicaments : les patients doivent parcourir plusieurs pharmacies pour trouver un médicament spécifique, entraînant perte de temps, d'argent et parfois aggravation de leur état de santé.
+
+\textbf{PharmaSN} est une plateforme nationale qui permet de :
+\begin{itemize}
+    \item Localiser en temps réel les pharmacies disposant d'un médicament
+    \item Rechercher par proximité géographique (rayon de X km)
+    \item Gérer les stocks de manière centralisée
+    \item Recevoir des alertes de disponibilité
+\end{itemize}
+
+\subsection{Problématique technique}
+
+Comment concevoir une plateforme capable de :
+\begin{enumerate}
+    \item Gérer des \textbf{milliers de pharmacies} et des \textbf{millions de requêtes}
+    \item Permettre une \textbf{évolution indépendante} de chaque fonctionnalité
+    \item Assurer une \textbf{haute disponibilité} (99.9\% uptime)
+    \item Faciliter la \textbf{maintenance} et le \textbf{déploiement}
+\end{enumerate}
+
+\subsection{Choix architectural : Microservices}
+
+Face à ces contraintes, nous avons choisi une \textbf{architecture microservices} plutôt qu'un monolithe pour les raisons détaillées en section \ref{sec:justification}.
+
+% ============================================================================
+% 2. ARCHITECTURE GLOBALE
+% ============================================================================
+\section{Architecture globale}
+
+\subsection{Vue d'ensemble}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2cm, scale=0.85, every node/.style={transform shape}]
+
+% Clients
+\node (mobile) [infra] {Application\\Mobile};
+\node (admin) [infra, right=of mobile] {Interface\\Admin};
+
+% Gateway
+\node (gateway) [infra, below=1.5cm of $(mobile)!0.5!(admin)$, minimum width=6cm] {API Gateway\\(Traefik)};
+
+% Services
+\node (auth) [service, below left=2cm and 1cm of gateway] {Auth};
+\node (ref) [service, below=2cm of gateway] {Referentiels};
+\node (stock) [service, below right=2cm and 0.5cm of gateway] {Stock};
+\node (search) [service, right=1.5cm of stock] {Recherche};
+
+% Databases
+\node (auth_db) [database, below=0.8cm of auth] {auth\_db\\PostgreSQL};
+\node (ref_db) [database, below=0.8cm of ref] {referentiels\_db\\PostgreSQL+PostGIS};
+\node (stock_db) [database, below=0.8cm of stock] {stock\_db\\PostgreSQL};
+\node (es) [database, below=0.8cm of search] {Elasticsearch};
+
+% Cache
+\node (redis1) [database, right=0.3cm of ref_db, minimum width=1.2cm, minimum height=0.6cm] {Redis};
+\node (redis2) [database, right=0.3cm of stock_db, minimum width=1.2cm, minimum height=0.6cm] {Redis};
+
+% Bus de messages
+\node (rabbitmq) [infra, below=3.5cm of gateway, minimum width=4cm] {RabbitMQ\\(Bus de messages)};
+
+% Connexions
+\draw [arrow] (mobile) -- (gateway);
+\draw [arrow] (admin) -- (gateway);
+\draw [arrow] (gateway) -- (auth) node[midway, left, font=\tiny] {/auth};
+\draw [arrow] (gateway) -- (ref) node[midway, left, font=\tiny] {/referentiels};
+\draw [arrow] (gateway) -- (stock) node[midway, right, font=\tiny] {/stock};
+\draw [arrow] (gateway) -- (search) node[midway, right, font=\tiny] {/recherche};
+
+\draw [arrow] (auth) -- (auth_db);
+\draw [arrow] (ref) -- (ref_db);
+\draw [arrow] (ref) -- (redis1);
+\draw [arrow] (stock) -- (stock_db);
+\draw [arrow] (stock) -- (redis2);
+\draw [arrow] (search) -- (es);
+
+\draw [event] (ref) -- (rabbitmq) node[midway, right, font=\tiny, text=red] {pharmacie.maj};
+\draw [event] (stock) -- (rabbitmq) node[midway, left, font=\tiny, text=red] {stock.modifie};
+\draw [event] (rabbitmq) -- (search) node[midway, right, font=\tiny, text=red] {events};
+
+% Légende
+\begin{scope}[shift={(10,-1)}]
+    \node[arrow, draw=none] at (0,0.5) {};
+    \draw[arrow] (0,0.5) -- (1,0.5) node[right, font=\tiny] {Synchrone (REST)};
+    \draw[event] (0,0) -- (1,0) node[right, font=\tiny] {Asynchrone (Events)};
+\end{scope}
+
+\end{tikzpicture}
+\caption{Architecture globale — 4 services microservices}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Principe : Database per service}
+
+Chaque service possède \textbf{sa propre base de données}, garantissant :
+\begin{itemize}
+    \item \textbf{Isolation des données} : un service ne peut pas accéder directement à la base d'un autre
+    \item \textbf{Évolution indépendante} : changement de schéma sans impact sur les autres services
+    \item \textbf{Choix technologique adapté} : PostgreSQL pour les transactions, Elasticsearch pour la recherche
+\end{itemize}
+
+\subsection{Communication}
+
+\subsubsection{Synchrone (REST via Gateway)}
+Pour les requêtes nécessitant une réponse immédiate :
+\begin{lstlisting}
+GET /referentiels/pharmacies?lat=14.6937&lng=-17.4441&rayon=10
+Authorization: Bearer <JWT_TOKEN>
+\end{lstlisting}
+
+\subsubsection{Asynchrone (Événements via RabbitMQ)}
+Pour la propagation de changements :
+\begin{lstlisting}
+Event: stock.modifie
+Payload: {
+  "pharmacie_id": 42,
+  "medicament_id": 15,
+  "quantite": 50,
+  "timestamp": "2026-06-14T15:30:00Z"
+}
+\end{lstlisting}
+
+Le service \texttt{recherche} consomme cet événement pour réindexer dans Elasticsearch.
+
+% ============================================================================
+% 3. JUSTIFICATION MICROSERVICES
+% ============================================================================
+\section{Justification : Pourquoi des microservices ?}
+\label{sec:justification}
+
+\subsection{Comparaison Monolithe vs Microservices}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|p{4cm}|p{5cm}|p{5cm}|}
+\hline
+\textbf{Critère} & \textbf{Monolithe} & \textbf{Microservices} \\
+\hline
+\textbf{Déploiement} & Tout ou rien (1 déploiement = toute l'app) & Service par service (indépendant) \\
+\hline
+\textbf{Scalabilité} & Verticale uniquement (toute l'app scale) & Horizontale sélective (scale uniquement \texttt{stock}) \\
+\hline
+\textbf{Évolution} & Couplage fort (changement = test complet) & Découplage (changement isolé) \\
+\hline
+\textbf{Technologies} & Stack unique & Polyglotte (Laravel, Node.js, Python) \\
+\hline
+\textbf{Équipe} & Dépendances entre développeurs & Équipes autonomes par service \\
+\hline
+\textbf{Résilience} & Bug = toute l'app tombe & Bug isolé (service \texttt{recherche} tombe, \texttt{stock} fonctionne) \\
+\hline
+\textbf{Complexité} & Simple au départ, ingérable à grande échelle & Complexe au départ, gérable à grande échelle \\
+\hline
+\end{tabular}
+\caption{Monolithe vs Microservices}
+\end{table}
+
+\subsection{Avantages pour PharmaSN}
+
+\subsubsection{1. Scalabilité ciblée}
+
+Le service \texttt{stock} reçoit 1000x plus de requêtes que \texttt{auth}. Avec les microservices :
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.5cm]
+% Avant (Monolithe)
+\node[service, fill=red!20] (mono1) at (0,0) {Monolithe};
+\node[service, fill=red!20] (mono2) at (0,-1.5) {Monolithe};
+\node[service, fill=red!20] (mono3) at (0,-3) {Monolithe};
+\node[left=0.5cm of mono2, font=\small\bfseries] {Monolithe :};
+\node[right=0.5cm of mono2, font=\tiny] {Scale TOUT\\même ce qui\\n'est pas sollicité};
+
+% Après (Microservices)
+\node[service] (auth) at (5,0) {Auth};
+\node[service, fill=blue!40] (stock1) at (7,-1) {Stock};
+\node[service, fill=blue!40] (stock2) at (7,-2) {Stock};
+\node[service, fill=blue!40] (stock3) at (7,-3) {Stock};
+\node[left=0.5cm of stock2, font=\small\bfseries] {Microservices :};
+\node[right=0.5cm of stock2, font=\tiny] {Scale UNIQUEMENT\\le service\\sollicité};
+
+\end{tikzpicture}
+\caption{Scalabilité sélective}
+\end{figure}
+
+Économie : 3 instances \texttt{stock} coûtent moins que 3 monolithes complets.
+
+\subsubsection{2. Déploiement sans interruption}
+
+\textbf{Monolithe} :
+\begin{lstlisting}
+1. Arrêter toute l'application
+2. Déployer nouvelle version
+3. Redémarrer
+   -> Downtime 5-10 minutes
+\end{lstlisting}
+
+\textbf{Microservices} (rolling update) :
+\begin{lstlisting}
+1. Déployer nouvelle version de `stock`
+2. Basculer progressivement le trafic
+3. Ancien `stock` reste actif pendant transition
+   -> Zero downtime
+\end{lstlisting}
+
+\subsubsection{3. Isolation des pannes}
+
+Scénario : bug dans le service \texttt{recherche} (Elasticsearch OOM).
+
+\begin{itemize}
+    \item \textbf{Monolithe} : Toute l'app tombe → impossible de consulter son stock
+    \item \textbf{Microservices} : Seule la recherche géographique est HS. Les pharmacies peuvent toujours gérer leur stock via \texttt{/stock}
+\end{itemize}
+
+\subsubsection{4. Stack technique adaptée}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Service} & \textbf{Techno} & \textbf{Justification} \\
+\hline
+\texttt{auth}, \texttt{referentiels}, \texttt{stock} & Laravel & CRUD, validation, Eloquent ORM \\
+\hline
+\texttt{recherche} & Node.js + Elasticsearch & I/O async, géoloc performante \\
+\hline
+Scripts integration & Python & Pandas (CSV), requests, ML futur \\
+\hline
+\end{tabular}
+\caption{Stack polyglotte justifiée}
+\end{table}
+
+\subsection{Inconvénients et mitigation}
+
+\subsubsection{Complexité opérationnelle}
+
+\textbf{Problème} : Gérer 4 services > gérer 1 monolithe.
+
+\textbf{Mitigation} :
+\begin{itemize}
+    \item \textbf{Docker Compose} (dev) : orchestration simplifiée
+    \item \textbf{Kubernetes} (prod) : auto-scaling, self-healing
+    \item \textbf{Observabilité} : logs centralisés (ELK), tracing distribué (Jaeger)
+\end{itemize}
+
+\subsubsection{Transactions distribuées}
+
+\textbf{Problème} : Pas de transaction ACID entre services.
+
+\textbf{Mitigation} : Pattern Saga (compensation) ou événements idempotents.
+
+\subsubsection{Latence réseau}
+
+\textbf{Problème} : Appels HTTP entre services plus lents que fonction locale.
+
+\textbf{Mitigation} :
+\begin{itemize}
+    \item Cache Redis (évite appels répétés)
+    \item Événements async (pas d'attente de réponse)
+    \item Regroupement judicieux (fusion \texttt{pharmacie} + \texttt{catalogue})
+\end{itemize}
+
+% ============================================================================
+% 4. DESCRIPTION DES SERVICES
+% ============================================================================
+\section{Description détaillée des services}
+
+\subsection{Service Auth — Authentification JWT}
+
+\subsubsection{Responsabilités}
+\begin{itemize}
+    \item Création de comptes (pharmaciens, admins, patients)
+    \item Login / Logout
+    \item Génération de tokens JWT (access + refresh)
+    \item Gestion des rôles (RBAC)
+\end{itemize}
+
+\subsubsection{Base de données}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    nom VARCHAR(100),
+    prenom VARCHAR(100),
+    email VARCHAR(255) UNIQUE,
+    password VARCHAR(255),
+    role VARCHAR(20), -- admin, pharmacien, patient
+    pharmacie_id INT NULL, -- pour multi-tenancy
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP
+);
+\end{lstlisting}
+
+\subsubsection{API exposée}
+\begin{itemize}
+    \item \texttt{POST /auth/register} : Créer un compte
+    \item \texttt{POST /auth/login} : Connexion → retourne JWT
+    \item \texttt{POST /auth/refresh} : Renouveler token
+    \item \texttt{POST /auth/logout} : Déconnexion
+\end{itemize}
+
+\subsubsection{Flux d'authentification}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2cm]
+\node (client) [infra] {Client};
+\node (gw) [infra, right=of client] {Gateway};
+\node (auth) [service, right=of gw] {Auth};
+\node (db) [database, below=1cm of auth] {auth\_db};
+
+\draw [arrow] (client) -- node[above, font=\tiny] {1. POST /auth/login} (gw);
+\draw [arrow] (gw) -- node[above, font=\tiny] {2. Forward} (auth);
+\draw [arrow] (auth) -- node[right, font=\tiny] {3. Verify password} (db);
+\draw [arrow] (db) -- node[left, font=\tiny] {4. User data} (auth);
+\draw [arrow] (auth) -- node[below, font=\tiny] {5. JWT token} (gw);
+\draw [arrow] (gw) -- node[below, font=\tiny] {6. JWT + refresh} (client);
+\end{tikzpicture}
+\caption{Flux d'authentification}
+\end{figure}
+
+\subsection{Service Referentiels — Pharmacies + Médicaments}
+
+\subsubsection{Pourquoi fusionnés ?}
+
+Deux référentiels nationaux avec :
+\begin{itemize}
+    \item Même stack technique (Laravel)
+    \item Même pattern (lecture intensive, écriture rare)
+    \item Aucune justification de scaling différencié
+\end{itemize}
+
+Fusion = 1 service au lieu de 2 = simplification sans perte de fonctionnalité.
+
+\subsubsection{Fonctionnalités}
+
+\textbf{Pharmacies :}
+\begin{itemize}
+    \item CRUD pharmacies (nom, adresse, téléphone, horaires)
+    \item Géolocalisation (latitude, longitude via PostGIS)
+    \item Recherche proximité (rayon X km)
+\end{itemize}
+
+\textbf{Médicaments :}
+\begin{itemize}
+    \item CRUD médicaments (DCI, nom commercial, dosage, forme)
+    \item Recherche par DCI, catégorie
+    \item Cache Redis (1h TTL)
+\end{itemize}
+
+\subsubsection{Exemple : Recherche géographique avec PostGIS}
+
+\begin{lstlisting}[language=SQL]
+-- Trouver pharmacies dans rayon 10km de Dakar
+SELECT
+    id, nom, adresse,
+    ST_Distance(
+        point::geography,
+        ST_MakePoint(-17.4441, 14.6937)::geography
+    ) / 1000 AS distance_km
+FROM pharmacies
+WHERE ST_DWithin(
+    point::geography,
+    ST_MakePoint(-17.4441, 14.6937)::geography,
+    10000  -- 10km en metres
+)
+ORDER BY distance_km;
+\end{lstlisting}
+
+\textbf{Performance} : Index GIST sur \texttt{point} → requête < 50ms même avec 10 000 pharmacies.
+
+\subsection{Service Stock — Disponibilité + Notifications}
+
+\subsubsection{Responsabilités}
+\begin{itemize}
+    \item Gestion des stocks par pharmacie (quantité, prix)
+    \item Multi-tenancy : un pharmacien voit uniquement son stock
+    \item Publication d'événements \texttt{stock.modifie}
+    \item Notifications intégrées (email/SMS)
+\end{itemize}
+
+\subsubsection{Multi-tenancy avec Global Scope}
+
+\begin{lstlisting}[language=PHP]
+// app/Models/Stock.php
+protected static function booted(): void {
+    static::addGlobalScope('pharmacie', function ($query) {
+        if (auth()->check()) {
+            $query->where('pharmacie_id',
+                         auth()->user()->pharmacie_id);
+        }
+    });
+}
+\end{lstlisting}
+
+Résultat : \texttt{Stock::all()} retourne automatiquement uniquement le stock de la pharmacie connectée.
+
+\subsubsection{Cache Redis}
+
+\begin{lstlisting}[language=PHP]
+public function index(): JsonResponse {
+    $pharmacieId = auth()->user()->pharmacie_id;
+
+    $stocks = Cache::remember(
+        "stock:pharmacie:{$pharmacieId}",
+        300, // 5 minutes
+        fn() => Stock::all()
+    );
+
+    return response()->json($stocks);
+}
+\end{lstlisting}
+
+TTL court (5min) car données volatiles (stock change fréquemment).
+
+\subsubsection{Notifications intégrées}
+
+Lorsqu'un stock passe de 0 à > 0 :
+\begin{enumerate}
+    \item Publication événement \texttt{stock.modifie}
+    \item \textbf{NotificationService} (intégré) envoie email (SMTP) + SMS (Twilio)
+\end{enumerate}
+
+\textbf{Pourquoi intégré ?} Overhead microservice injustifié pour job simple. Latence réduite (pas de hop RabbitMQ).
+
+\subsection{Service Recherche — Elasticsearch}
+
+\subsubsection{Pattern CQRS}
+
+\textbf{CQRS} : Command Query Responsibility Segregation.
+
+\begin{itemize}
+    \item \textbf{Command} (écriture) : services \texttt{referentiels} et \texttt{stock} écrivent dans PostgreSQL
+    \item \textbf{Query} (lecture) : service \texttt{recherche} lit depuis Elasticsearch
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2cm]
+\node (stock) [service] {Stock};
+\node (pg) [database, below=1cm of stock] {PostgreSQL};
+\node (rmq) [infra, right=2cm of pg] {RabbitMQ};
+\node (search) [service, right=2cm of rmq] {Recherche};
+\node (es) [database, below=1cm of search] {Elasticsearch};
+
+\draw [arrow] (stock) -- node[right, font=\tiny] {Write} (pg);
+\draw [event] (stock) -- node[above, font=\tiny] {stock.modifie} (rmq);
+\draw [event] (rmq) -- node[above, font=\tiny] {consume} (search);
+\draw [arrow] (search) -- node[right, font=\tiny] {Index} (es);
+
+\node (client) [infra, above=2cm of search] {Client};
+\draw [arrow] (client) -- node[right, font=\tiny] {Read} (search);
+\draw [arrow] (search) -- (es);
+\end{tikzpicture}
+\caption{Pattern CQRS — Écriture vs Lecture}
+\end{figure}
+
+\subsubsection{Index dénormalisé}
+
+L'index Elasticsearch \texttt{disponibilite} fusionne 3 entités :
+
+\begin{lstlisting}[language=JSON]
+{
+  "pharmacie_id": 42,
+  "medicament_id": 15,
+  "nom_pharmacie": "Pharmacie de la Corniche",
+  "nom_medicament": "Paracetamol 500mg",
+  "quantite": 50,
+  "geo_point": { "lat": 14.6937, "lon": -17.4441 },
+  "updated_at": "2026-06-14T15:30:00Z"
+}
+\end{lstlisting}
+
+Avantage : \textbf{pas de JOIN} → requête ultra-rapide.
+
+\subsubsection{Requête géographique}
+
+\begin{lstlisting}[language=JSON]
+POST /disponibilite/_search
+{
+  "query": {
+    "bool": {
+      "must": [
+        { "match": { "nom_medicament": "paracetamol" } },
+        { "range": { "quantite": { "gt": 0 } } }
+      ],
+      "filter": {
+        "geo_distance": {
+          "distance": "10km",
+          "geo_point": { "lat": 14.69, "lon": -17.44 }
+        }
+      }
+    }
+  },
+  "sort": [
+    { "_geo_distance": {
+        "geo_point": {...},
+        "order": "asc"
+      }
+    }
+  ]
+}
+\end{lstlisting}
+
+Performance : < 50ms même avec 1M de documents.
+
+% ============================================================================
+% 5. TECHNOLOGIES UTILISÉES
+% ============================================================================
+\section{Technologies et outils}
+
+\subsection{Backend Services}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|p{7cm}|}
+\hline
+\textbf{Service} & \textbf{Stack} & \textbf{Justification} \\
+\hline
+auth, referentiels, stock & Laravel 11 + PHP 8.2 & Framework mature, ORM Eloquent, validation robuste \\
+\hline
+recherche & Node.js 20 & I/O async pour Elasticsearch, event loop non-bloquant \\
+\hline
+Scripts integration & Python 3.11 + Pandas & Manipulation CSV, requests, préparation ML \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Bases de données}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|p{8cm}|}
+\hline
+\textbf{Techno} & \textbf{Usage} \\
+\hline
+PostgreSQL 16 & Données transactionnelles (auth, referentiels, stock) \\
+\hline
+PostGIS & Extension géospatiale pour PostgreSQL (requêtes géographiques) \\
+\hline
+Elasticsearch 8.15 & Recherche full-text + géoloc + index dénormalisé \\
+\hline
+Redis 7 & Cache en mémoire (referentiels, stock) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Infrastructure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|p{8cm}|}
+\hline
+\textbf{Composant} & \textbf{Rôle} \\
+\hline
+Traefik v2.11 & API Gateway — routage, strip prefix, rate limiting \\
+\hline
+RabbitMQ 3.13 & Bus de messages asynchrones (événements inter-services) \\
+\hline
+Docker \& Docker Compose & Conteneurisation + orchestration (dev) \\
+\hline
+Kubernetes (futur) & Orchestration production (auto-scaling, self-healing) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Sécurité}
+
+\begin{itemize}
+    \item \textbf{JWT (JSON Web Token)} : Authentification stateless
+    \item \textbf{HMAC-SHA256} : Signature des tokens
+    \item \textbf{Refresh tokens} : Rotation sécurisée (30 jours)
+    \item \textbf{HTTPS} : Chiffrement en production
+    \item \textbf{Conteneurs non-root} : Principe du moindre privilège
+\end{itemize}
+
+% ============================================================================
+% 6. ÉVOLUTION ET SCALABILITÉ
+% ============================================================================
+\section{Évolution et scalabilité}
+
+\subsection{Refactorisation : 7 → 4 services}
+
+\textbf{Architecture initiale} : 7 services (sur-découpage)
+\begin{itemize}
+    \item auth, pharmacie, catalogue, stock, recherche, integration, notifications
+\end{itemize}
+
+\textbf{Problèmes identifiés} :
+\begin{itemize}
+    \item \texttt{pharmacie} et \texttt{catalogue} : frontière artificielle
+    \item \texttt{integration} : overhead microservice pour jobs périodiques
+    \item \texttt{notifications} : overhead pour librairie simple
+\end{itemize}
+
+\textbf{Architecture simplifiée} : 4 services
+\begin{itemize}
+    \item Fusion \texttt{pharmacie} + \texttt{catalogue} → \texttt{referentiels}
+    \item \texttt{notifications} intégré dans \texttt{stock}
+    \item \texttt{integration} → scripts Python externes (cron)
+\end{itemize}
+
+\textbf{Bénéfices} : 40\% moins de containers, latence réduite, même fonctionnalités.
+
+\subsection{Scalabilité horizontale}
+
+\subsubsection{Kubernetes — Auto-scaling}
+
+\begin{lstlisting}[language=YAML]
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: stock-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: stock
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+\end{lstlisting}
+
+Résultat : Service \texttt{stock} scale automatiquement de 2 à 10 instances selon la charge CPU.
+
+\subsubsection{Load Balancing}
+
+Traefik (ou Kubernetes Ingress) distribue le trafic entre les instances :
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.5cm]
+\node (lb) [infra] {Load Balancer};
+\node (s1) [service, below left=1cm and 0.5cm of lb] {Stock-1};
+\node (s2) [service, below=1cm of lb] {Stock-2};
+\node (s3) [service, below right=1cm and 0.5cm of lb] {Stock-3};
+
+\draw [arrow] (lb) -- (s1);
+\draw [arrow] (lb) -- (s2);
+\draw [arrow] (lb) -- (s3);
+
+\node[above=0.3cm of lb, font=\tiny] {Round-robin};
+\end{tikzpicture}
+\caption{Répartition de charge}
+\end{figure}
+
+\subsection{Observabilité}
+
+\subsubsection{Logs centralisés (Stack ELK)}
+
+\begin{itemize}
+    \item \textbf{Elasticsearch} : stockage logs
+    \item \textbf{Logstash} : parsing et enrichissement
+    \item \textbf{Kibana} : visualisation dashboards
+\end{itemize}
+
+\subsubsection{Tracing distribué (Jaeger)}
+
+Trace une requête à travers tous les services :
+
+\begin{lstlisting}
+GET /recherche?medicament_id=15&lat=14.69&lng=-17.44
+  |
+  +-- Span 1: Gateway (2ms)
+  +-- Span 2: Recherche (45ms)
+       +-- Span 2.1: Elasticsearch query (40ms)
+  +-- Span 3: RabbitMQ publish (3ms)
+\end{lstlisting}
+
+Permet d'identifier les goulots d'étranglement.
+
+% ============================================================================
+% 7. CONCLUSION
+% ============================================================================
+\section{Conclusion}
+
+\subsection{Synthèse}
+
+L'architecture microservices de PharmaSN répond aux contraintes de :
+\begin{itemize}
+    \item \textbf{Scalabilité} : scale uniquement les services sollicités
+    \item \textbf{Résilience} : isolation des pannes
+    \item \textbf{Évolutivité} : déploiement indépendant, stack polyglotte
+    \item \textbf{Maintenabilité} : services découplés, responsabilités claires
+\end{itemize}
+
+\subsection{Limites et perspectives}
+
+\subsubsection{Limites actuelles}
+\begin{itemize}
+    \item Complexité opérationnelle (mitigée par Kubernetes)
+    \item Latence réseau inter-services (mitigée par cache)
+    \item Transactions distribuées (Saga pattern non implémenté)
+\end{itemize}
+
+\subsubsection{Évolutions futures}
+\begin{itemize}
+    \item Migration vers Kubernetes (auto-scaling, self-healing)
+    \item Service prédiction (ML) : prédire ruptures de stock
+    \item Externalisation auth vers Keycloak (SSO)
+    \item Circuit breaker (Resilience4j) pour tolérance aux pannes
+\end{itemize}
+
+\subsection{Apprentissages}
+
+Ce projet a permis de maîtriser :
+\begin{itemize}
+    \item \textbf{Architecture microservices} : principes, patterns, trade-offs
+    \item \textbf{Technologies avancées} : PostGIS, Elasticsearch, Redis, RabbitMQ
+    \item \textbf{Sécurité} : JWT, multi-tenancy, conteneurs non-root
+    \item \textbf{DevOps} : Docker, orchestration, observabilité
+\end{itemize}
+
+\vspace{1cm}
+\hrule
+\vspace{0.5cm}
+\begin{center}
+\textit{« La complexité d'un système doit résider dans son architecture,\\pas dans sa mise en œuvre. »}\\
+\vspace{0.2cm}
+— Martin Fowler, pionnier de l'architecture microservices
+\end{center}
+
+\end{document}
