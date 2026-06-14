@@ -59,10 +59,73 @@ services:
       - "traefik.http.routers.rabbitmq-mgmt.entrypoints=web"
       - "traefik.http.services.rabbitmq-mgmt.loadbalancer.server.port=15672"
 
-  # ── Services applicatifs (ajoutés vague par vague) ──────────────────────────
-  # Vague 1 : auth, pharmacie, catalogue
-  # Vague 2 : stock, recherche
-  # Vague 3 : integration, notifications
+  # ── Vague 1 : auth ──────────────────────────────────────────────────────────
+
+  auth:
+    build: ./services/auth
+    container_name: pharma-auth
+    environment:
+      APP_NAME: "PharmaSN Auth"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ${AUTH_APP_KEY}
+      DB_HOST: auth_db
+      DB_PORT: 5432
+      DB_DATABASE: auth_db
+      DB_USERNAME: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_TTL: 15
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS}
+      RABBITMQ_VHOST: /
+    networks:
+      - pharma-net
+    depends_on:
+      auth_db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/auth`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.services.auth.loadbalancer.server.port=8000"
+      # Strip /auth avant forwarding — le service voit /login, /register, etc.
+      - "traefik.http.middlewares.auth-strip.stripprefix.prefixes=/auth"
+      - "traefik.http.routers.auth.middlewares=auth-strip"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  auth_db:
+    image: postgres:16-alpine
+    container_name: pharma-auth-db
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Vague 2 : stock, recherche (à venir) ────────────────────────────────────
+  # ── Vague 3 : integration, notifications (à venir) ──────────────────────────
 
 # ── Réseau interne ──────────────────────────────────────────────────────────
 networks:
@@ -72,3 +135,4 @@ networks:
 # ── Volumes persistants ─────────────────────────────────────────────────────
 volumes:
   rabbitmq_data:
+  auth_db_data:
