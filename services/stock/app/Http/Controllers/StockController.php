@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Stock;
+use App\Services\EventPublisher;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+
+class StockController extends Controller
+{
+    public function __construct(private readonly EventPublisher $events) {}
+
+    public function index(): JsonResponse
+    {
+        $pharmacieId = auth()->user()->pharmacie_id;
+        $stocks = Cache::remember("stock:pharmacie:{$pharmacieId}", 300, function () {
+            return Stock::with([])->get();
+        });
+
+        return response()->json($stocks);
+    }
+
+    public function update(Request $request, int $medicamentId): JsonResponse
+    {
+        $request->validate([
+            'quantite' => 'required|integer|min:0',
+            'prix_unitaire' => 'nullable|numeric|min:0',
+        ]);
+
+        $pharmacieId = auth()->user()->pharmacie_id;
+
+        $stock = Stock::updateOrCreate(
+            ['pharmacie_id' => $pharmacieId, 'medicament_id' => $medicamentId],
+            ['quantite' => $request->quantite, 'prix_unitaire' => $request->prix_unitaire]
+        );
+
+        Cache::forget("stock:pharmacie:{$pharmacieId}");
+
+        $this->events->publish('stock.modifie', [
+            'pharmacie_id' => $pharmacieId,
+            'medicament_id' => $medicamentId,
+            'quantite' => $stock->quantite,
+            'timestamp' => now()->toIso8601String(),
+        ]);
+
+        return response()->json($stock);
+    }
+}
