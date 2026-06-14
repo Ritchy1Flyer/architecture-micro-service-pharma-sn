@@ -59,6 +59,25 @@ services:
       - "traefik.http.routers.rabbitmq-mgmt.entrypoints=web"
       - "traefik.http.services.rabbitmq-mgmt.loadbalancer.server.port=15672"
 
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    container_name: pharma-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
   # ── Vague 1 : auth ──────────────────────────────────────────────────────────
 
   auth:
@@ -264,7 +283,174 @@ services:
       retries: 5
 
   # ── Vague 2 : stock, recherche (à venir) ────────────────────────────────────
-  # ── Vague 3 : integration, notifications (à venir) ──────────────────────────
+
+  # ── Vague 2 : stock ─────────────────────────────────────────────────────────
+
+  stock:
+    build: ./services/stock
+    container_name: pharma-stock
+    environment:
+      APP_NAME: "PharmaSN Stock"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ${STOCK_APP_KEY}
+      DB_HOST: stock_db
+      DB_PORT: 5432
+      DB_DATABASE: stock_db
+      DB_USERNAME: stock
+      DB_PASSWORD: ${STOCK_DB_PASSWORD}
+      REDIS_HOST: stock_redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_TTL: 15
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS}
+      RABBITMQ_VHOST: /
+    networks:
+      - pharma-net
+    depends_on:
+      stock_db:
+        condition: service_healthy
+      stock_redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.stock.rule=PathPrefix(`/stock`)"
+      - "traefik.http.routers.stock.entrypoints=web"
+      - "traefik.http.services.stock.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.stock-strip.stripprefix.prefixes=/stock"
+      - "traefik.http.routers.stock.middlewares=stock-strip"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  stock_db:
+    image: postgres:16-alpine
+    container_name: pharma-stock-db
+    environment:
+      POSTGRES_DB: stock_db
+      POSTGRES_USER: stock
+      POSTGRES_PASSWORD: ${STOCK_DB_PASSWORD}
+    volumes:
+      - stock_db_data:/var/lib/postgresql/data
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stock -d stock_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  stock_redis:
+    image: redis:7-alpine
+    container_name: pharma-stock-redis
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Vague 2.2 : recherche ───────────────────────────────────────────────────
+
+  recherche:
+    build: ./services/recherche
+    container_name: pharma-recherche
+    environment:
+      ES_HOST: elasticsearch:9200
+      JWT_SECRET: ${JWT_SECRET}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS}
+    networks:
+      - pharma-net
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.recherche.rule=PathPrefix(`/recherche`)"
+      - "traefik.http.routers.recherche.entrypoints=web"
+      - "traefik.http.services.recherche.loadbalancer.server.port=3000"
+      - "traefik.http.middlewares.recherche-strip.stripprefix.prefixes=/recherche"
+      - "traefik.http.routers.recherche.middlewares=recherche-strip"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # ── Vague 3 : integration + notifications ───────────────────────────────────
+
+  integration:
+    build: ./services/integration
+    container_name: pharma-integration
+    environment:
+      STOCK_API_URL: http://stock:8000/stock
+      CATALOGUE_API_URL: http://catalogue:8000/medicaments
+      JWT_TOKEN: ${INTEGRATION_JWT_TOKEN}
+    volumes:
+      - ./services/integration/data:/app/data
+    networks:
+      - pharma-net
+    depends_on:
+      stock:
+        condition: service_healthy
+      catalogue:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notifications:
+    build: ./services/notifications
+    container_name: pharma-notifications
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      TWILIO_SID: ${TWILIO_SID:-}
+      TWILIO_TOKEN: ${TWILIO_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+    networks:
+      - pharma-net
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.notifications.rule=PathPrefix(`/notifications`)"
+      - "traefik.http.routers.notifications.entrypoints=web"
+      - "traefik.http.services.notifications.loadbalancer.server.port=3000"
+      - "traefik.http.middlewares.notifications-strip.stripprefix.prefixes=/notifications"
+      - "traefik.http.routers.notifications.middlewares=notifications-strip"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 # ── Réseau interne ──────────────────────────────────────────────────────────
 networks:
@@ -274,6 +460,8 @@ networks:
 # ── Volumes persistants ─────────────────────────────────────────────────────
 volumes:
   rabbitmq_data:
+  es_data:
   auth_db_data:
   pharmacie_db_data:
   catalogue_db_data:
+  stock_db_data:

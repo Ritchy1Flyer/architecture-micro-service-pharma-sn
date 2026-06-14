@@ -3,7 +3,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 log:
-  level: INFO
+  level: DEBUG
 
 # Dashboard — DEV UNIQUEMENT (insecure). Désactiver en production.
 api:

@@ -1,0 +1,16 @@
+{
+  "name": "pharmasn-recherche",
+  "version": "1.0.0",
+  "description": "Service recherche PharmaSN — Elasticsearch + RabbitMQ consumer",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@elastic/elasticsearch": "^8.15.0",
+    "amqplib": "^0.10.4",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
