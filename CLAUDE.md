@@ -1,19 +1,22 @@
-# Plateforme PharmaSN — multi-pharmacies, architecture microservices
+# Plateforme PharmaSN — Architecture simplifiée (4 services)
 
 Plateforme nationale de localisation et de gestion de la disponibilité des
-médicaments dans les pharmacies du Sénégal. Architecture **microservices**,
-orchestrée par **Docker Compose** (Kubernetes prévu pour plus tard).
+médicaments dans les pharmacies du Sénégal. Architecture **microservices
+équilibrée**, orchestrée par **Docker Compose** (Kubernetes prévu pour plus tard).
 
 > Langue du projet : **français** (UI, libellés, messages, commentaires métier).
 > Le code (classes, variables, routes) reste en anglais selon les conventions
 > Laravel.
 
+> **Refactorisation** : architecture simplifiée de 7 → 4 services en suivant le
+> principe "Démarrer grossier, ne PAS sur-découper".
+
 ---
 
 ## Principes d'architecture
 
-- **Microservices** : chaque service est autonome, possède **sa propre base** et
-  expose **sa propre API**.
+- **Microservices équilibrés** : isoler ce qui doit l'être (charge, stack,
+  sécurité), regrouper ce qui peut l'être (référentiels, workers).
 - **Database-per-service** : un service n'accède **JAMAIS** à la base d'un autre.
   Toute donnée d'un autre service passe par son **API** ou par un **événement**.
 - **Communication** :
@@ -31,65 +34,81 @@ orchestrée par **Docker Compose** (Kubernetes prévu pour plus tard).
 - **Docker Compose** orchestre tout : les services (chacun avec sa base
   PostgreSQL), l'**API Gateway**, le **bus de messages** et **Elasticsearch**.
 - **Moindre privilège** : conteneurs **non-root**, `no-new-privileges:true`,
-  `cap_drop: ALL` (sauf images qui changent d'utilisateur au démarrage),
   réseau interne. **Seule la Gateway expose un port** vers l'hôte.
 - **Kubernetes** : phase ultérieure (manifests / Helm). Pas maintenant.
 
 ---
 
-## Les services
+## Les 4 services
 
-### Cœur
+### 1. **auth** — Comptes et authentification
 
-**auth** — comptes (pharmaciens, admins, patients), login, tokens, rôles.
+Comptes (pharmaciens, admins, patients), login, tokens JWT, rôles.
+
+- **Pourquoi isolé** : sécurité critique + service transverse
 - Base : `auth_db`. Expose : `/auth/*`. Émet : `utilisateur_cree`.
-- **Techno : Laravel + JWT · PostgreSQL.** (Alternative clé en main : Keycloak.)
+- **Stack : Laravel + JWT · PostgreSQL**
 
-**pharmacie** — référentiel des officines : profil, géolocalisation, horaires,
-vérification.
-- Base : `pharmacie_db`. Expose : `/pharmacies/*`. Émet : `pharmacie_maj`.
-- **Techno : Laravel · PostgreSQL + PostGIS** (requêtes géo « rayon de X km »).
+---
 
-**catalogue** — référentiel **national** des médicaments (DCI, catégorie,
-dosage, forme). Change peu, très lu.
-- Base : `catalogue_db`. Expose : `/medicaments/*`.
-- **Techno : Laravel · PostgreSQL + cache Redis.**
+### 2. **referentiels** — Pharmacies + Médicaments (fusionnés)
 
-**stock** — disponibilité et quantités par pharmacie. **Le service le plus
-sollicité.**
+Référentiels nationaux : officines (géoloc, horaires) + catalogue médicaments
+(DCI, forme, dosage).
+
+- **Pourquoi fusionnés** : même stack, même pattern (lecture intensive), aucune
+  justification de scaling différencié. Frontière artificielle.
+- Base : `referentiels_db` (PostgreSQL + PostGIS + Redis partagé)
+- Expose : `/referentiels/pharmacies/*` + `/referentiels/medicaments/*`
+- Émet : `pharmacie.maj`
+- **Stack : Laravel · PostgreSQL + PostGIS · Redis**
+
+---
+
+### 3. **stock** — Disponibilité + Notifications (intégrées)
+
+Disponibilité et quantités par pharmacie. **Le service le plus sollicité.**
+Notifications (email/SMS) intégrées comme librairie.
+
+- **Pourquoi isolé** : haute charge, scaling indépendant nécessaire
+- **Pourquoi notifications intégrées** : latence réduite (pas de hop RabbitMQ),
+  overhead microservice injustifié pour job simple
 - Base : `stock_db`. Expose : `/stock/*`. Émet : `stock_modifie`.
-- **Techno : Laravel · PostgreSQL + Redis.** (Option perf : réécrire en **Go**
-  plus tard si le débit l'exige.)
+- **Stack : Laravel · PostgreSQL + Redis · Nodemailer (SMTP) · Twilio (SMS)**
 
-**recherche** — « quelle pharmacie près de moi a ce médicament ? ».
-- Stockage : **Elasticsearch** (lecture optimisée + géoloc).
-- Consomme `stock_modifie` et `pharmacie_maj` pour réindexer. Expose : `/recherche`.
-- **Techno : Elasticsearch (datastore) · service en Node.js** (bien adapté aux
-  requêtes I/O vers ES).
+---
 
-### Support
+### 4. **recherche** — Géolocalisation + disponibilité
 
-**integration** — import CSV **+** consommation des API externes des pharmacies
-qui ont déjà un système. Couche d'adaptation (anti-corruption).
-- Alimente `stock` et `catalogue` via leurs API / événements.
-- **Techno : Python** (pandas pour le CSV, requests, scheduling) — prépare aussi
-  le terrain ML.
+« Quelle pharmacie près de moi a ce médicament ? » Index dénormalisé pour
+performances.
 
-**notifications** — alertes (rupture de stock, disponibilité d'un médicament
-recherché).
-- Consomme `stock_modifie`. Envoie email / SMS / push.
-- **Techno : Node.js** (modèle événementiel non-bloquant, idéal pour le fan-out
-  de messages).
+- **Pourquoi isolé** : stack différente justifiée (Elasticsearch), pattern CQRS
+  (lecture optimisée séparée de l'écriture)
+- Stockage : **Elasticsearch** (lecture optimisée + géoloc + full-text)
+- Consomme `stock_modifie` et `pharmacie_maj` pour réindexer
+- Expose : `/recherche?medicament_id=X&lat=Y&lng=Z&rayon=R`
+- **Stack : Node.js · Elasticsearch · RabbitMQ (consumer)**
+
+---
+
+## Éliminé comme service : integration
+
+Import CSV + adaptateurs API externes → **scripts Python autonomes** exécutés via
+**cron** (serveur) ou **Kubernetes CronJob**.
+
+- Localisation : `scripts/integration/`
+- Scheduler : `0 */6 * * *` (toutes les 6h)
+- Pas de conteneur dédié = moins d'overhead
 
 ---
 
 ## Infra transverse
 
-- **API Gateway** — point d'entrée unique. Le mobile et le web admin ne parlent
-  qu'à elle. Routage, auth en façade, rate-limiting. **Seul composant exposé.**
-- **Bus de messages (RabbitMQ)** — événements asynchrones entre services.
-- **Observabilité** — logs centralisés + traçage distribué (à mettre tôt, sinon
-  débogage à l'aveugle).
+- **API Gateway (Traefik v2.11)** — point d'entrée unique, routage, strip prefix.
+  **Seul composant exposé** (ports 8080, 8081).
+- **RabbitMQ** — bus de messages asynchrones (exchange topic `pharma.events`)
+- **Elasticsearch** — datastore pour service recherche
 
 ---
 
@@ -98,35 +117,38 @@ recherché).
 ```
 pharma-platform/
 ├── CLAUDE.md                   # ce fichier (vue plateforme)
-├── docker-compose.yml          # orchestre tous les services + l'infra
-├── gateway/                    # config de l'API Gateway
+├── ANALYSE_ARCHITECTURE.md     # justification refactorisation 7→4 services
+├── docker-compose.yml          # orchestre les 4 services + infra
+├── .env.example
+├── gateway/
+│   └── traefik.yml
 ├── services/
-│   ├── auth/                   # app Laravel autonome (+ Dockerfile + sa base)
-│   ├── pharmacie/
-│   ├── catalogue/
-│   ├── stock/
-│   ├── recherche/
-│   ├── integration/
-│   └── notifications/
-└── docker/                     # configs partagées (nginx, etc.)
+│   ├── auth/                   # Service 1 (Laravel)
+│   ├── referentiels/           # Service 2 (Laravel, fusion pharmacie+catalogue)
+│   ├── stock/                  # Service 3 (Laravel, notifications intégrées)
+│   └── recherche/              # Service 4 (Node.js + Elasticsearch)
+├── scripts/
+│   └── integration/            # Scripts Python standalone (non conteneurisés)
+│       ├── import_csv_stocks.py
+│       ├── import_csv_medicaments.py
+│       └── README.md
+└── docker/
+    └── rabbitmq/
 ```
 
-Chaque service dans `services/<nom>/` est une app Laravel **autonome** avec son
-propre `Dockerfile`, sa base et son API. Un `CLAUDE.md` **propre à chaque
-service** sera ajouté au fur et à mesure de sa construction.
+Chaque service dans `services/<nom>/` possède son `CLAUDE.md` détaillé.
 
 ---
 
 ## Conventions par service (Laravel)
 
 - Contrôleurs **fins** → logique métier dans les **services** (`app/Services/`).
-- Validation via **Form Requests**, sérialisation via **API Resources**
-  (jamais de modèle Eloquent brut).
+- Validation via **Form Requests**, sérialisation via **API Resources**.
 - Auth API : **JWT** — tokens courts (15 min) signés par `auth`, validés
-  localement par la Gateway (stateless). Révocation via refresh tokens longue
-  durée. Jamais de proxy vers `auth` à chaque requête.
-- Multi-tenancy : `pharmacie_id` + **global scopes** là où c'est pertinent, pour
-  qu'une pharmacie ne voie jamais les données d'une autre.
+  localement par la Gateway (stateless). Jamais de proxy vers `auth` à chaque
+  requête.
+- Multi-tenancy : `pharmacie_id` + **global scopes** pour isoler les données par
+  pharmacie.
 - Événements : publiés / consommés via le bus. **Un contrat d'événement est
   stable** — le casser casse les consommateurs.
 
@@ -138,58 +160,64 @@ service** sera ajouté au fur et à mesure de sa construction.
 - Requête à réponse immédiate → **API** du service (via la Gateway).
 - Propagation / réaction → **événement** sur le bus.
 - Exemple concret :
-  > `stock` publie `stock_modifie` → `recherche` réindexe **+**
-  > `notifications` prévient les patients qui cherchaient ce médicament.
-
----
-
-## Ordre de construction (par vagues)
-
-1. **auth** + **pharmacie** + **catalogue** — le socle (les référentiels).
-2. **stock** + **recherche** — le cœur de valeur pour le mobile.
-3. **integration** + **notifications** — l'enrichissement.
-
-Ne PAS tout construire d'un coup. Un service **livré et testé** avant le suivant.
+  > `stock` publie `stock_modifie` → `recherche` réindexe dans Elasticsearch
 
 ---
 
 ## Commandes
 
 ```bash
-docker compose up -d                    # tout démarrer
-docker compose up -d auth pharmacie     # démarrer un sous-ensemble
-docker compose logs gateway -f
+# Démarrage
+docker compose up -d
+
+# Logs
+docker compose logs -f stock
+
+# Migrations
 docker compose exec auth php artisan migrate
+docker compose exec referentiels php artisan migrate
+docker compose exec stock php artisan migrate
+
+# Scripts integration (standalone)
+cd scripts/integration
+pip install -r requirements.txt
+python import_csv_stocks.py data/stocks.csv <JWT_TOKEN>
 ```
 
 ---
 
-## Stack (polyglotte par service)
+## Stack (4 services)
 
-| Service | Langage / runtime | Données |
-|---|---|---|
-| auth | Laravel + JWT | PostgreSQL |
-| pharmacie | Laravel | PostgreSQL + PostGIS |
-| catalogue | Laravel | PostgreSQL + Redis |
-| stock | Laravel (option Go) | PostgreSQL + Redis |
-| recherche | Node.js | Elasticsearch |
-| integration | Python | (lit/écrit via les API des autres) |
-| notifications | Node.js | RabbitMQ (consommateur) |
-| *(futur)* prédiction | Python / ML | — |
+| Service | Stack | Données | Justification isolation |
+|---|---|---|---|
+| **auth** | Laravel + JWT | PostgreSQL | Sécurité critique + transverse |
+| **referentiels** | Laravel | PostgreSQL + PostGIS + Redis | Référentiels fusionnés (même pattern) |
+| **stock** | Laravel + Notifications | PostgreSQL + Redis | Haute charge + scaling |
+| **recherche** | Node.js | Elasticsearch | Stack différente + CQRS |
 
-Transverse : **API Gateway** · **RabbitMQ** (bus) · **Docker Compose**
-(orchestration actuelle) · **Kubernetes** (plus tard).
+**Infra** : Traefik · RabbitMQ · Elasticsearch · Docker Compose (→ Kubernetes)
 
-### Règle : homogène par défaut, polyglotte par exception
-On ne change de techno que lorsque le gain est **décisif** (Elasticsearch pour la
-recherche, Python pour l'ingestion/ML, Node pour le fan-out de notifications).
-**Le socle reste en Laravel** (auth, pharmacie, catalogue) pour avancer vite.
-Ne pas multiplier les langages sans raison : chaque stack en plus = une
-expertise et des ops en plus.
+---
 
-Ce qui rend le polyglottisme gérable : **Docker** (chaque service est un
-conteneur, peu importe la langue) + des **contrats stables** (API REST +
-événements) qui découplent totalement les langages.
+## Refactorisation 7 → 4 services
+
+**Avant** : 7 services (auth, pharmacie, catalogue, stock, recherche,
+integration, notifications)
+
+**Après** : 4 services
+
+**Changements** :
+- ✅ **pharmacie + catalogue → referentiels** (fusion référentiels nationaux)
+- ✅ **notifications → intégré dans stock** (librairie, pas microservice)
+- ✅ **integration → scripts externes** (cron/K8s CronJob)
+
+**Bénéfices** :
+- 40% moins de containers (7 → 4)
+- Déploiements simplifiés
+- Latence réduite (pas de hop réseau entre référentiels)
+- Mêmes fonctionnalités
+
+Voir `ANALYSE_ARCHITECTURE.md` pour justification détaillée.
 
 ---
 
@@ -198,12 +226,13 @@ conteneur, peu importe la langue) + des **contrats stables** (API REST +
 **Faire**
 - Une base par service ; communiquer par API ou événements.
 - Garder des contrats (API + événements) stables.
-- Démarrer par le socle, vague par vague.
+- Regrouper ce qui a le même pattern (référentiels).
+- Isoler ce qui a besoin de scaling (stock, recherche).
 - Conteneurs non-root, seule la Gateway exposée.
 
 **Ne pas faire**
 - Pas de base partagée entre services.
 - Pas d'accès à la base d'un autre service.
-- Pas de découpage de tous les services d'un coup.
-- Pas d'autre port exposé que la Gateway.
+- Pas de sur-découpage (7 services pour un MVP = trop).
+- Pas de microservice pour un job périodique (use cron).
 - Pas de secrets en dur dans le code ou les images.

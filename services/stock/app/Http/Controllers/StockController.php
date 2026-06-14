@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Stock;
 use App\Services\EventPublisher;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 class StockController extends Controller
 {
-    public function __construct(private readonly EventPublisher $events) {}
+    public function __construct(
+        private readonly EventPublisher $events,
+        private readonly NotificationService $notifications
+    ) {}
 
     public function index(): JsonResponse
     {
@@ -44,6 +48,9 @@ class StockController extends Controller
             'quantite' => $stock->quantite,
             'timestamp' => now()->toIso8601String(),
         ]);
+
+        // Notifications intégrées
+        $this->notifications->checkAndNotify($pharmacieId, $medicamentId, $stock->quantite);
 
         return response()->json($stock);
     }

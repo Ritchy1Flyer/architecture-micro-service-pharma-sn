@@ -1,11 +1,14 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# PharmaSN — orchestration Docker Compose
+# PharmaSN — Architecture simplifiée (4 services)
+#
+# Refactorisation :
+# - pharmacie + catalogue → referentiels
+# - notifications intégrées dans stock
+# - integration → scripts externes (cron/K8s CronJob)
 #
 # Ports hôte exposés :
 #   ${GATEWAY_PORT:-8080}          → trafic applicatif (Traefik web)
 #   ${TRAEFIK_DASHBOARD_PORT:-8081} → dashboard Traefik
-#
-# Seule la Gateway expose des ports. Tous les services sont sur pharma-net.
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -54,7 +57,6 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      # UI de management RabbitMQ accessible via la Gateway sous /rabbitmq/
       - "traefik.http.routers.rabbitmq-mgmt.rule=PathPrefix(`/rabbitmq`)"
       - "traefik.http.routers.rabbitmq-mgmt.entrypoints=web"
       - "traefik.http.services.rabbitmq-mgmt.loadbalancer.server.port=15672"
@@ -78,7 +80,7 @@ services:
       retries: 5
       start_period: 60s
 
-  # ── Vague 1 : auth ──────────────────────────────────────────────────────────
+  # ── Service 1 : auth ────────────────────────────────────────────────────────
 
   auth:
     build: ./services/auth
@@ -112,7 +114,6 @@ services:
       - "traefik.http.routers.auth.rule=PathPrefix(`/auth`)"
       - "traefik.http.routers.auth.entrypoints=web"
       - "traefik.http.services.auth.loadbalancer.server.port=8000"
-      # Strip /auth avant forwarding — le service voit /login, /register, etc.
       - "traefik.http.middlewares.auth-strip.stripprefix.prefixes=/auth"
       - "traefik.http.routers.auth.middlewares=auth-strip"
     restart: unless-stopped
@@ -143,21 +144,23 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Vague 1 : pharmacie ─────────────────────────────────────────────────────
+  # ── Service 2 : referentiels (pharmacie + catalogue fusionnés) ─────────────
 
-  pharmacie:
-    build: ./services/pharmacie
-    container_name: pharma-pharmacie
+  referentiels:
+    build: ./services/referentiels
+    container_name: pharma-referentiels
     environment:
-      APP_NAME: "PharmaSN Pharmacie"
+      APP_NAME: "PharmaSN Referentiels"
       APP_ENV: local
       APP_DEBUG: "true"
-      APP_KEY: ${PHARMACIE_APP_KEY}
-      DB_HOST: pharmacie_db
+      APP_KEY: ${REFERENTIELS_APP_KEY}
+      DB_HOST: referentiels_db
       DB_PORT: 5432
-      DB_DATABASE: pharmacie_db
-      DB_USERNAME: pharmacie
-      DB_PASSWORD: ${PHARMACIE_DB_PASSWORD}
+      DB_DATABASE: referentiels_db
+      DB_USERNAME: referentiels
+      DB_PASSWORD: ${REFERENTIELS_DB_PASSWORD}
+      REDIS_HOST: referentiels_redis
+      REDIS_PORT: 6379
       JWT_SECRET: ${JWT_SECRET}
       JWT_TTL: 15
       RABBITMQ_HOST: rabbitmq
@@ -168,17 +171,19 @@ services:
     networks:
       - pharma-net
     depends_on:
-      pharmacie_db:
+      referentiels_db:
+        condition: service_healthy
+      referentiels_redis:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.pharmacie.rule=PathPrefix(`/pharmacies`)"
-      - "traefik.http.routers.pharmacie.entrypoints=web"
-      - "traefik.http.services.pharmacie.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.pharmacie-strip.stripprefix.prefixes=/pharmacies"
-      - "traefik.http.routers.pharmacie.middlewares=pharmacie-strip"
+      - "traefik.http.routers.referentiels.rule=PathPrefix(`/referentiels`)"
+      - "traefik.http.routers.referentiels.entrypoints=web"
+      - "traefik.http.services.referentiels.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.referentiels-strip.stripprefix.prefixes=/referentiels"
+      - "traefik.http.routers.referentiels.middlewares=referentiels-strip"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/up"]
@@ -187,90 +192,29 @@ services:
       retries: 3
       start_period: 60s
 
-  pharmacie_db:
+  referentiels_db:
     image: postgis/postgis:16-3.5-alpine
-    container_name: pharma-pharmacie-db
+    container_name: pharma-referentiels-db
     environment:
-      POSTGRES_DB: pharmacie_db
-      POSTGRES_USER: pharmacie
-      POSTGRES_PASSWORD: ${PHARMACIE_DB_PASSWORD}
+      POSTGRES_DB: referentiels_db
+      POSTGRES_USER: referentiels
+      POSTGRES_PASSWORD: ${REFERENTIELS_DB_PASSWORD}
     volumes:
-      - pharmacie_db_data:/var/lib/postgresql/data
+      - referentiels_db_data:/var/lib/postgresql/data
     networks:
       - pharma-net
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pharmacie -d pharmacie_db"]
+      test: ["CMD-SHELL", "pg_isready -U referentiels -d referentiels_db"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── Vague 1 : catalogue ─────────────────────────────────────────────────────
-
-  catalogue:
-    build: ./services/catalogue
-    container_name: pharma-catalogue
-    environment:
-      APP_NAME: "PharmaSN Catalogue"
-      APP_ENV: local
-      APP_DEBUG: "true"
-      APP_KEY: ${CATALOGUE_APP_KEY}
-      DB_HOST: catalogue_db
-      DB_PORT: 5432
-      DB_DATABASE: catalogue_db
-      DB_USERNAME: catalogue
-      DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
-      REDIS_HOST: catalogue_redis
-      REDIS_PORT: 6379
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_TTL: 15
-    networks:
-      - pharma-net
-    depends_on:
-      catalogue_db:
-        condition: service_healthy
-      catalogue_redis:
-        condition: service_healthy
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.catalogue.rule=PathPrefix(`/medicaments`)"
-      - "traefik.http.routers.catalogue.entrypoints=web"
-      - "traefik.http.services.catalogue.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.catalogue-strip.stripprefix.prefixes=/medicaments"
-      - "traefik.http.routers.catalogue.middlewares=catalogue-strip"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/up"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
-
-  catalogue_db:
-    image: postgres:16-alpine
-    container_name: pharma-catalogue-db
-    environment:
-      POSTGRES_DB: catalogue_db
-      POSTGRES_USER: catalogue
-      POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD}
-    volumes:
-      - catalogue_db_data:/var/lib/postgresql/data
-    networks:
-      - pharma-net
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U catalogue -d catalogue_db"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  catalogue_redis:
+  referentiels_redis:
     image: redis:7-alpine
-    container_name: pharma-catalogue-redis
+    container_name: pharma-referentiels-redis
     networks:
       - pharma-net
     restart: unless-stopped
@@ -279,12 +223,10 @@ services:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 3s
+      retries: 3
 
-  # ── Vague 2 : stock, recherche (à venir) ────────────────────────────────────
-
-  # ── Vague 2 : stock ─────────────────────────────────────────────────────────
+  # ── Service 3 : stock (+ notifications intégrées) ───────────────────────────
 
   stock:
     build: ./services/stock
@@ -308,6 +250,11 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASS: ${RABBITMQ_PASS}
       RABBITMQ_VHOST: /
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      TWILIO_SID: ${TWILIO_SID:-}
+      TWILIO_TOKEN: ${TWILIO_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
     networks:
       - pharma-net
     depends_on:
@@ -366,7 +313,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Vague 2.2 : recherche ───────────────────────────────────────────────────
+  # ── Service 4 : recherche ───────────────────────────────────────────────────
 
   recherche:
     build: ./services/recherche
@@ -399,59 +346,6 @@ services:
       retries: 3
       start_period: 60s
 
-  # ── Vague 3 : integration + notifications ───────────────────────────────────
-
-  integration:
-    build: ./services/integration
-    container_name: pharma-integration
-    environment:
-      STOCK_API_URL: http://stock:8000/stock
-      CATALOGUE_API_URL: http://catalogue:8000/medicaments
-      JWT_TOKEN: ${INTEGRATION_JWT_TOKEN}
-    volumes:
-      - ./services/integration/data:/app/data
-    networks:
-      - pharma-net
-    depends_on:
-      stock:
-        condition: service_healthy
-      catalogue:
-        condition: service_healthy
-    restart: unless-stopped
-
-  notifications:
-    build: ./services/notifications
-    container_name: pharma-notifications
-    environment:
-      JWT_SECRET: ${JWT_SECRET}
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASS: ${RABBITMQ_PASS}
-      SMTP_HOST: ${SMTP_HOST:-localhost}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      TWILIO_SID: ${TWILIO_SID:-}
-      TWILIO_TOKEN: ${TWILIO_TOKEN:-}
-      TWILIO_FROM: ${TWILIO_FROM:-}
-    networks:
-      - pharma-net
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.notifications.rule=PathPrefix(`/notifications`)"
-      - "traefik.http.routers.notifications.entrypoints=web"
-      - "traefik.http.services.notifications.loadbalancer.server.port=3000"
-      - "traefik.http.middlewares.notifications-strip.stripprefix.prefixes=/notifications"
-      - "traefik.http.routers.notifications.middlewares=notifications-strip"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/up"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-
 # ── Réseau interne ──────────────────────────────────────────────────────────
 networks:
   pharma-net:
@@ -462,6 +356,5 @@ volumes:
   rabbitmq_data:
   es_data:
   auth_db_data:
-  pharmacie_db_data:
-  catalogue_db_data:
+  referentiels_db_data:
   stock_db_data:

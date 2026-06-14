@@ -1,8 +1,0 @@
-vendor/
-.env
-.git/
-.gitignore
-*.md
-tests/
-storage/logs/*
-bootstrap/cache/*
