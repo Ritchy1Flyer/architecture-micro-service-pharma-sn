@@ -24,9 +24,9 @@
 \cfoot{\thepage}
 
 % Styles TikZ
-\tikzstyle{service} = [rectangle, rounded corners, minimum width=3cm, minimum height=1.2cm, text centered, draw=black, fill=blue!20, font=\small\bfseries]
-\tikzstyle{database} = [cylinder, shape border rotate=90, aspect=0.25, minimum height=1cm, minimum width=2cm, draw=black, fill=green!20, font=\scriptsize]
-\tikzstyle{infra} = [rectangle, rounded corners, minimum width=2.5cm, minimum height=1cm, text centered, draw=black, fill=orange!20, font=\small]
+\tikzstyle{service} = [rectangle, rounded corners, minimum width=3cm, minimum height=1.2cm, text centered, draw=black, fill=blue!20, font=\small\bfseries, align=center]
+\tikzstyle{database} = [cylinder, shape border rotate=90, aspect=0.25, minimum height=1cm, minimum width=2cm, draw=black, fill=green!20, font=\scriptsize, align=center]
+\tikzstyle{infra} = [rectangle, rounded corners, minimum width=2.5cm, minimum height=1cm, text centered, draw=black, fill=orange!20, font=\small, align=center]
 \tikzstyle{arrow} = [thick,->,>=stealth]
 \tikzstyle{event} = [dashed,->,>=stealth,red]
 
@@ -118,30 +118,30 @@ Face à ces contraintes, nous avons choisi une \textbf{architecture microservice
 \begin{tikzpicture}[node distance=2cm, scale=0.85, every node/.style={transform shape}]
 
 % Clients
-\node (mobile) [infra] {Application\\Mobile};
-\node (admin) [infra, right=of mobile] {Interface\\Admin};
+\node (mobile) [infra] at (0,0) {Application\\Mobile};
+\node (admin) [infra] at (4,0) {Interface\\Admin};
 
 % Gateway
-\node (gateway) [infra, below=1.5cm of $(mobile)!0.5!(admin)$, minimum width=6cm] {API Gateway\\(Traefik)};
+\node (gateway) [infra, minimum width=6cm] at (2,-2) {API Gateway\\(Traefik)};
 
 % Services
-\node (auth) [service, below left=2cm and 1cm of gateway] {Auth};
-\node (ref) [service, below=2cm of gateway] {Referentiels};
-\node (stock) [service, below right=2cm and 0.5cm of gateway] {Stock};
-\node (search) [service, right=1.5cm of stock] {Recherche};
+\node (auth) [service] at (-2,-5) {Auth};
+\node (ref) [service] at (2,-5) {Referentiels};
+\node (stock) [service] at (5,-5) {Stock};
+\node (search) [service] at (8,-5) {Recherche};
 
 % Databases
-\node (auth_db) [database, below=0.8cm of auth] {auth\_db\\PostgreSQL};
-\node (ref_db) [database, below=0.8cm of ref] {referentiels\_db\\PostgreSQL+PostGIS};
-\node (stock_db) [database, below=0.8cm of stock] {stock\_db\\PostgreSQL};
-\node (es) [database, below=0.8cm of search] {Elasticsearch};
+\node (auth_db) [database] at (-2,-7) {auth\_db\\PostgreSQL};
+\node (ref_db) [database] at (2,-7) {referentiels\_db\\PostgreSQL+PostGIS};
+\node (stock_db) [database] at (5,-7) {stock\_db\\PostgreSQL};
+\node (es) [database] at (8,-7) {Elasticsearch};
 
 % Cache
-\node (redis1) [database, right=0.3cm of ref_db, minimum width=1.2cm, minimum height=0.6cm] {Redis};
-\node (redis2) [database, right=0.3cm of stock_db, minimum width=1.2cm, minimum height=0.6cm] {Redis};
+\node (redis1) [database, minimum width=1.2cm, minimum height=0.6cm] at (3.5,-7.5) {Redis};
+\node (redis2) [database, minimum width=1.2cm, minimum height=0.6cm] at (6.5,-7.5) {Redis};
 
 % Bus de messages
-\node (rabbitmq) [infra, below=3.5cm of gateway, minimum width=4cm] {RabbitMQ\\(Bus de messages)};
+\node (rabbitmq) [infra, minimum width=4cm] at (2,-9) {RabbitMQ\\(Bus de messages)};
 
 % Connexions
 \draw [arrow] (mobile) -- (gateway);
@@ -163,11 +163,8 @@ Face à ces contraintes, nous avons choisi une \textbf{architecture microservice
 \draw [event] (rabbitmq) -- (search) node[midway, right, font=\tiny, text=red] {events};
 
 % Légende
-\begin{scope}[shift={(10,-1)}]
-    \node[arrow, draw=none] at (0,0.5) {};
-    \draw[arrow] (0,0.5) -- (1,0.5) node[right, font=\tiny] {Synchrone (REST)};
-    \draw[event] (0,0) -- (1,0) node[right, font=\tiny] {Asynchrone (Events)};
-\end{scope}
+\draw[arrow] (10,-1) -- (11,-1) node[right, font=\tiny] {Synchrone (REST)};
+\draw[event] (10,-1.5) -- (11,-1.5) node[right, font=\tiny] {Asynchrone (Events)};
 
 \end{tikzpicture}
 \caption{Architecture globale — 4 services microservices}
@@ -246,21 +243,21 @@ Le service \texttt{stock} reçoit 1000x plus de requêtes que \texttt{auth}. Ave
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=1.5cm]
+\begin{tikzpicture}
 % Avant (Monolithe)
 \node[service, fill=red!20] (mono1) at (0,0) {Monolithe};
 \node[service, fill=red!20] (mono2) at (0,-1.5) {Monolithe};
 \node[service, fill=red!20] (mono3) at (0,-3) {Monolithe};
-\node[left=0.5cm of mono2, font=\small\bfseries] {Monolithe :};
-\node[right=0.5cm of mono2, font=\tiny] {Scale TOUT\\même ce qui\\n'est pas sollicité};
+\node[font=\small\bfseries, anchor=east] at (-0.5,-1.5) {Monolithe :};
+\node[font=\tiny, anchor=west, text width=2cm] at (1.8,-1.5) {Scale TOUT\\même ce qui\\n'est pas sollicité};
 
 % Après (Microservices)
 \node[service] (auth) at (5,0) {Auth};
 \node[service, fill=blue!40] (stock1) at (7,-1) {Stock};
 \node[service, fill=blue!40] (stock2) at (7,-2) {Stock};
 \node[service, fill=blue!40] (stock3) at (7,-3) {Stock};
-\node[left=0.5cm of stock2, font=\small\bfseries] {Microservices :};
-\node[right=0.5cm of stock2, font=\tiny] {Scale UNIQUEMENT\\le service\\sollicité};
+\node[font=\small\bfseries, anchor=east] at (4.5,-2) {Microservices :};
+\node[font=\tiny, anchor=west, text width=2.5cm] at (9,-2) {Scale UNIQUEMENT\\le service\\sollicité};
 
 \end{tikzpicture}
 \caption{Scalabilité sélective}
@@ -385,11 +382,11 @@ CREATE TABLE users (
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=2cm]
-\node (client) [infra] {Client};
-\node (gw) [infra, right=of client] {Gateway};
-\node (auth) [service, right=of gw] {Auth};
-\node (db) [database, below=1cm of auth] {auth\_db};
+\begin{tikzpicture}
+\node (client) [infra] at (0,0) {Client};
+\node (gw) [infra] at (3,0) {Gateway};
+\node (auth) [service] at (6,0) {Auth};
+\node (db) [database] at (6,-2) {auth\_db};
 
 \draw [arrow] (client) -- node[above, font=\tiny] {1. POST /auth/login} (gw);
 \draw [arrow] (gw) -- node[above, font=\tiny] {2. Forward} (auth);
@@ -518,21 +515,20 @@ Lorsqu'un stock passe de 0 à > 0 :
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=2cm]
-\node (stock) [service] {Stock};
-\node (pg) [database, below=1cm of stock] {PostgreSQL};
-\node (rmq) [infra, right=2cm of pg] {RabbitMQ};
-\node (search) [service, right=2cm of rmq] {Recherche};
-\node (es) [database, below=1cm of search] {Elasticsearch};
+\begin{tikzpicture}
+\node (stock) [service] at (0,0) {Stock};
+\node (pg) [database] at (0,-2) {PostgreSQL};
+\node (rmq) [infra] at (3,-2) {RabbitMQ};
+\node (search) [service] at (7,0) {Recherche};
+\node (es) [database] at (7,-2) {Elasticsearch};
 
 \draw [arrow] (stock) -- node[right, font=\tiny] {Write} (pg);
 \draw [event] (stock) -- node[above, font=\tiny] {stock.modifie} (rmq);
 \draw [event] (rmq) -- node[above, font=\tiny] {consume} (search);
 \draw [arrow] (search) -- node[right, font=\tiny] {Index} (es);
 
-\node (client) [infra, above=2cm of search] {Client};
+\node (client) [infra] at (7,2) {Client};
 \draw [arrow] (client) -- node[right, font=\tiny] {Read} (search);
-\draw [arrow] (search) -- (es);
 \end{tikzpicture}
 \caption{Pattern CQRS — Écriture vs Lecture}
 \end{figure}
@@ -717,17 +713,17 @@ Traefik (ou Kubernetes Ingress) distribue le trafic entre les instances :
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=1.5cm]
-\node (lb) [infra] {Load Balancer};
-\node (s1) [service, below left=1cm and 0.5cm of lb] {Stock-1};
-\node (s2) [service, below=1cm of lb] {Stock-2};
-\node (s3) [service, below right=1cm and 0.5cm of lb] {Stock-3};
+\begin{tikzpicture}
+\node (lb) [infra] at (2,0) {Load Balancer};
+\node (s1) [service] at (0,-2) {Stock-1};
+\node (s2) [service] at (2,-2) {Stock-2};
+\node (s3) [service] at (4,-2) {Stock-3};
 
 \draw [arrow] (lb) -- (s1);
 \draw [arrow] (lb) -- (s2);
 \draw [arrow] (lb) -- (s3);
 
-\node[above=0.3cm of lb, font=\tiny] {Round-robin};
+\node[font=\tiny, anchor=south] at (2,0.5) {Round-robin};
 \end{tikzpicture}
 \caption{Répartition de charge}
 \end{figure}
