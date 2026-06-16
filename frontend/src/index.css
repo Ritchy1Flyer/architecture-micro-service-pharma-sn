@@ -5,3 +5,74 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* Sidebar styles */
+.navbar-vertical.navbar-expand-lg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 15rem;
+  z-index: 1030;
+  overflow-y: auto;
+  background: #1e293b;
+  color: #fff;
+}
+
+.navbar-vertical .navbar-brand-image {
+  margin-right: 0.5rem;
+}
+
+.navbar-vertical .nav-link {
+  color: rgba(255, 255, 255, 0.7);
+  padding: 0.5rem 1rem;
+  border-radius: 0.25rem;
+  transition: all 0.15s;
+}
+
+.navbar-vertical .nav-link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.navbar-vertical .nav-link.active {
+  color: #fff;
+  background: rgba(32, 107, 196, 0.3);
+  font-weight: 600;
+}
+
+.navbar-vertical .nav-link-icon {
+  margin-right: 0.5rem;
+  width: 1.5rem;
+  display: inline-block;
+}
+
+/* Adjust page content for sidebar */
+.page {
+  padding-left: 15rem;
+}
+
+@media (max-width: 991px) {
+  .navbar-vertical.navbar-expand-lg {
+    position: relative;
+    width: 100%;
+  }
+
+  .page {
+    padding-left: 0;
+  }
+}
+
+/* Header avec sidebar */
+.navbar.sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+
+/* Badge notification */
+.nav-link .badge {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
