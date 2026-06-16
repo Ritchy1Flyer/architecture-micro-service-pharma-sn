@@ -1,0 +1,72 @@
+@import "@tabler/core/dist/css/tabler.min.css";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --tblr-primary: #16A34A;
+  --tblr-primary-rgb: 22, 163, 74;
+  --tblr-secondary: #15803D;
+  --tblr-success: #22C55E;
+  --tblr-bg-surface: #FFFFFF;
+  --tblr-body-bg: #F0FDF4;
+  --tblr-body-color: #1E293B;
+  --tblr-border-color: #E2E8F0;
+
+  /* Surcharge des couleurs de base */
+  --tblr-btn-primary-bg: var(--tblr-primary);
+  --tblr-link-color: var(--tblr-primary);
+}
+
+/* Personnalisation sidebar */
+.navbar-vertical {
+  background: #FFFFFF;
+  border-right: 1px solid var(--tblr-border-color);
+}
+
+.navbar-vertical .nav-link.active {
+  background: rgba(22, 163, 74, 0.1);
+  color: var(--tblr-primary);
+  font-weight: 600;
+}
+
+.navbar-vertical .nav-link:hover {
+  background: rgba(22, 163, 74, 0.05);
+}
+
+/* Badges personnalisés */
+.badge-disponible {
+  background: var(--tblr-success);
+  color: white;
+}
+
+.badge-faible {
+  background: #F59E0B;
+  color: white;
+}
+
+.badge-rupture {
+  background: #EF4444;
+  color: white;
+}
+
+/* Cards KPI */
+.kpi-card {
+  border-left: 4px solid var(--tblr-primary);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.15);
+}
+
+/* Leaflet personnalisé */
+.leaflet-container {
+  height: 500px;
+  border-radius: 8px;
+}
+
+.marker-green {
+  background-color: var(--tblr-primary);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
