@@ -346,6 +346,33 @@ services:
       retries: 3
       start_period: 60s
 
+  # ── Frontend Admin Dashboard ───────────────────────────────────────────────
+
+  admin-dashboard:
+    build:
+      context: ./admin-dashboard
+      dockerfile: Dockerfile
+    container_name: pharma-admin
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.admin.rule=PathPrefix(`/admin`)"
+      - "traefik.http.routers.admin.entrypoints=web"
+      - "traefik.http.services.admin.loadbalancer.server.port=80"
+      - "traefik.http.middlewares.admin-strip.stripprefix.prefixes=/admin"
+      - "traefik.http.routers.admin.middlewares=admin-strip@docker"
+    networks:
+      - pharma-net
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - gateway
+
 # ── Réseau interne ──────────────────────────────────────────────────────────
 networks:
   pharma-net:
