@@ -1,6 +1,6 @@
 {
-    "name": "pharmasn/pharmacie",
-    "description": "Service pharmacie PharmaSN — référentiel des officines",
+    "name": "pharmasn/auth",
+    "description": "Service d'authentification PharmaSN — comptes, JWT, rôles",
     "type": "project",
     "require": {
         "php": "^8.2",
