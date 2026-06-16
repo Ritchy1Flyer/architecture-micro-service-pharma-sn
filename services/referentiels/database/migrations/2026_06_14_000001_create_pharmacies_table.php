@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('nom', 200);
             $table->text('adresse');
             $table->string('telephone', 20)->nullable();
+            $table->string('email', 255)->nullable();
             $table->json('horaires')->nullable(); // { "lundi": "8h-20h", ... }
             $table->enum('statut_verification', ['en_attente', 'verifie', 'refuse'])->default('en_attente');
             // user_id : référence vers le service auth (pas de FK réelle)

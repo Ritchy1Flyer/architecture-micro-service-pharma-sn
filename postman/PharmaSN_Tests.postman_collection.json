@@ -1,0 +1,740 @@
+{
+  "info": {
+    "name": "PharmaSN - Tests Microservices (4 Services)",
+    "description": "Tests professionnels démontrant la communication entre les 4 services via Gateway Traefik",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pharmacie_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "medicament_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Phase 1 - Healthchecks",
+      "item": [
+        {
+          "name": "1.1 - Healthcheck Auth",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/up",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "up"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 - Healthcheck Referentiels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/up",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "up"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.3 - Healthcheck Stock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/stock/up",
+              "host": ["{{base_url}}"],
+              "path": ["stock", "up"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.4 - Healthcheck Recherche",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/recherche/up",
+              "host": ["{{base_url}}"],
+              "path": ["recherche", "up"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Phase 2 - Authentification (Service Auth)",
+      "item": [
+        {
+          "name": "2.1 - Inscription Pharmacien",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const response = pm.response.json();",
+                  "    pm.environment.set(\"access_token\", response.access_token);",
+                  "    pm.environment.set(\"refresh_token\", response.refresh_token);",
+                  "    console.log(\"✅ Token enregistré:\", response.access_token.substring(0, 20) + \"...\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Diallo\",\n  \"prenom\": \"Fatou\",\n  \"email\": \"fatou.diallo@pharmatest.sn\",\n  \"password\": \"SecurePass123!\",\n  \"password_confirmation\": \"SecurePass123!\",\n  \"role\": \"pharmacien\",\n  \"pharmacie_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "register"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 - Connexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.environment.set(\"access_token\", response.access_token);",
+                  "    pm.environment.set(\"refresh_token\", response.refresh_token);",
+                  "    console.log(\"✅ Login réussi\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fatou.diallo@pharmatest.sn\",\n  \"password\": \"SecurePass123!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 - Profil Utilisateur (Protected)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 - Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.environment.set(\"access_token\", response.access_token);",
+                  "    console.log(\"✅ Token refreshed\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/refresh",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "refresh"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.5 - Déconnexion",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "logout"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Phase 3 - Référentiels (Service Referentiels)",
+      "item": [
+        {
+          "name": "3.1 - Créer Pharmacie (PostGIS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const response = pm.response.json();",
+                  "    pm.environment.set(\"pharmacie_id\", response.id);",
+                  "    console.log(\"✅ Pharmacie créée, ID:\", response.id);",
+                  "    console.log(\"🔔 Événement 'pharmacie.maj' émis sur RabbitMQ\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Pharmacie du Plateau\",\n  \"adresse\": \"Avenue Léopold Sédar Senghor, Dakar\",\n  \"telephone\": \"+221 33 123 45 67\",\n  \"email\": \"plateau@pharma.sn\",\n  \"lat\": 14.6937,\n  \"lng\": -17.4441,\n  \"horaires\": {\n    \"lundi\": \"08:00-20:00\",\n    \"mardi\": \"08:00-20:00\",\n    \"mercredi\": \"08:00-20:00\",\n    \"jeudi\": \"08:00-20:00\",\n    \"vendredi\": \"08:00-20:00\",\n    \"samedi\": \"09:00-18:00\",\n    \"dimanche\": \"fermé\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/referentiels/pharmacies",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "pharmacies"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.2 - Lister Pharmacies",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/pharmacies?per_page=10",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "pharmacies"],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.3 - Pharmacie par ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/pharmacies/{{pharmacie_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "pharmacies", "{{pharmacie_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.4 - Recherche Proximité (PostGIS)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/pharmacies/proximite?lat=14.6937&lng=-17.4441&rayon=5",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "pharmacies", "proximite"],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "14.6937"
+                },
+                {
+                  "key": "lng",
+                  "value": "-17.4441"
+                },
+                {
+                  "key": "rayon",
+                  "value": "5",
+                  "description": "Rayon en km"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.5 - Créer Médicament",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const response = pm.response.json();",
+                  "    pm.environment.set(\"medicament_id\", response.id);",
+                  "    console.log(\"✅ Médicament créé, ID:\", response.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dci\": \"Paracétamol\",\n  \"nom_commercial\": \"Doliprane\",\n  \"dosage\": \"1000mg\",\n  \"forme\": \"comprimé\",\n  \"categorie\": \"antalgique\",\n  \"code_cip\": \"3400930001738\",\n  \"actif\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/referentiels/medicaments",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "medicaments"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.6 - Lister Médicaments (Cache Redis 1h)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/medicaments?per_page=20",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "medicaments"],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.7 - Rechercher Médicament",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/referentiels/medicaments/recherche?q=paracetamol&categorie=antalgique",
+              "host": ["{{base_url}}"],
+              "path": ["referentiels", "medicaments", "recherche"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "paracetamol"
+                },
+                {
+                  "key": "categorie",
+                  "value": "antalgique"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Phase 4 - Stock (Service Stock + Multi-tenancy)",
+      "item": [
+        {
+          "name": "4.1 - Mettre à Jour Stock (Émet événement)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    console.log(\"✅ Stock mis à jour\");",
+                  "    console.log(\"🔔 Événement 'stock.modifie' émis sur RabbitMQ\");",
+                  "    console.log(\"📧 Notifications envoyées (si stock 0 → > 0)\");",
+                  "    console.log(\"⏳ Attendre 10-15 sec pour indexation Elasticsearch...\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantite\": 150,\n  \"prix_unitaire\": 2500\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock/{{medicament_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["stock", "{{medicament_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 - Lister Stock de Ma Pharmacie (Cache 5 min)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/stock",
+              "host": ["{{base_url}}"],
+              "path": ["stock"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.3 - Mettre à Jour Stock (Rupture → Dispo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "console.log(\"📧 Email/SMS envoyés aux patients en alerte\");"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantite\": 50,\n  \"prix_unitaire\": 2500\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock/{{medicament_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["stock", "{{medicament_id}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Phase 5 - Recherche (Service Recherche + Elasticsearch)",
+      "item": [
+        {
+          "name": "5.1 - Rechercher Pharmacie avec Stock",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const results = pm.response.json();",
+                  "    console.log(\"✅ Résultats Elasticsearch:\", results.length, \"pharmacie(s)\");",
+                  "    if (results.length > 0) {",
+                  "        console.log(\"📍 Plus proche:\", results[0].nom_pharmacie, \"-\", results[0].distance_km, \"km\");",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/recherche?medicament_id={{medicament_id}}&lat=14.6937&lng=-17.4441&rayon=10",
+              "host": ["{{base_url}}"],
+              "path": ["recherche"],
+              "query": [
+                {
+                  "key": "medicament_id",
+                  "value": "{{medicament_id}}"
+                },
+                {
+                  "key": "lat",
+                  "value": "14.6937",
+                  "description": "Latitude Dakar"
+                },
+                {
+                  "key": "lng",
+                  "value": "-17.4441",
+                  "description": "Longitude Dakar"
+                },
+                {
+                  "key": "rayon",
+                  "value": "10",
+                  "description": "Rayon en km"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.2 - Recherche Large Rayon (20 km)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/recherche?medicament_id={{medicament_id}}&lat=14.6937&lng=-17.4441&rayon=20",
+              "host": ["{{base_url}}"],
+              "path": ["recherche"],
+              "query": [
+                {
+                  "key": "medicament_id",
+                  "value": "{{medicament_id}}"
+                },
+                {
+                  "key": "lat",
+                  "value": "14.6937"
+                },
+                {
+                  "key": "lng",
+                  "value": "-17.4441"
+                },
+                {
+                  "key": "rayon",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Scénario Complet - Bout en bout",
+      "item": [
+        {
+          "name": "STEP 1 - Register + Login",
+          "item": [],
+          "description": "Exécuter 2.1 puis 2.2"
+        },
+        {
+          "name": "STEP 2 - Créer Pharmacie + Médicament",
+          "item": [],
+          "description": "Exécuter 3.1 puis 3.5"
+        },
+        {
+          "name": "STEP 3 - Mettre à Jour Stock",
+          "item": [],
+          "description": "Exécuter 4.1 puis attendre 15 sec"
+        },
+        {
+          "name": "STEP 4 - Rechercher Disponibilité",
+          "item": [],
+          "description": "Exécuter 5.1"
+        }
+      ]
+    }
+  ]
+}

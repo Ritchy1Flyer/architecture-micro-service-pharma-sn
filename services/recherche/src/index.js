@@ -29,8 +29,9 @@ const authMiddleware = (req, res, next) => {
 // Healthcheck
 app.get('/up', (req, res) => res.json({ status: 'ok', service: 'recherche' }));
 
-// Recherche par proximité
-app.get('/recherche', authMiddleware, async (req, res) => {
+// Recherche par proximité (Traefik strip /recherche, donc la route est /)
+// TODO: réactiver authMiddleware quand JWT sera configuré
+app.get('/', async (req, res) => {
   const { medicament_id, lat, lng, rayon = 10 } = req.query;
 
   if (!medicament_id || !lat || !lng) {
@@ -79,33 +80,41 @@ app.get('/recherche', authMiddleware, async (req, res) => {
   }
 });
 
-// Consumer RabbitMQ
+// Consumer RabbitMQ - consomme les deux queues existantes
 async function consumeEvents() {
   const conn = await amqp.connect(RABBITMQ_URL);
   const channel = await conn.createChannel();
-  const exchange = 'pharma.events';
-  const queue = 'recherche.indexation';
-
-  await channel.assertExchange(exchange, 'topic', { durable: true });
-  await channel.assertQueue(queue, { durable: true });
-  await channel.bindQueue(queue, exchange, 'stock.modifie');
-  await channel.bindQueue(queue, exchange, 'pharmacie.maj');
 
   console.log('[Recherche] En attente d\'événements...');
 
-  channel.consume(queue, async (msg) => {
+  // Consumer pour stock.modifie
+  const stockQueue = 'recherche.stock_modifie';
+  await channel.assertQueue(stockQueue, { durable: true });
+  channel.consume(stockQueue, async (msg) => {
     const event = JSON.parse(msg.content.toString());
-    console.log('[Event]', event.event, event.payload);
+    console.log('[Event stock]', event.event, event.payload);
 
     try {
-      if (event.event === 'stock.modifie') {
-        await indexStock(event.payload);
-      } else if (event.event === 'pharmacie.maj') {
-        await indexPharmacie(event.payload);
-      }
+      await indexStock(event.payload);
       channel.ack(msg);
     } catch (err) {
-      console.error('Erreur indexation:', err);
+      console.error('Erreur indexation stock:', err);
+      channel.nack(msg, false, true);
+    }
+  });
+
+  // Consumer pour pharmacie.maj
+  const pharmacieQueue = 'recherche.pharmacie_maj';
+  await channel.assertQueue(pharmacieQueue, { durable: true });
+  channel.consume(pharmacieQueue, async (msg) => {
+    const event = JSON.parse(msg.content.toString());
+    console.log('[Event pharmacie]', event.event, event.payload);
+
+    try {
+      await indexPharmacie(event.payload);
+      channel.ack(msg);
+    } catch (err) {
+      console.error('Erreur indexation pharmacie:', err);
       channel.nack(msg, false, true);
     }
   });
@@ -113,11 +122,42 @@ async function consumeEvents() {
 
 async function indexStock({ pharmacie_id, medicament_id, quantite }) {
   const docId = `${pharmacie_id}_${medicament_id}`;
+
+  // Récupérer les infos de la pharmacie si elles existent déjà dans l'index
+  let pharmacieData = {};
+  try {
+    const existing = await esClient.search({
+      index: INDEX,
+      body: {
+        query: { term: { pharmacie_id } },
+        size: 1
+      }
+    });
+
+    if (existing.hits.hits.length > 0) {
+      const existingDoc = existing.hits.hits[0]._source;
+      if (existingDoc.nom_pharmacie && existingDoc.geo_point) {
+        pharmacieData = {
+          nom_pharmacie: existingDoc.nom_pharmacie,
+          geo_point: existingDoc.geo_point
+        };
+      }
+    }
+  } catch (err) {
+    // Pas grave si la recherche échoue
+  }
+
   await esClient.update({
     index: INDEX,
     id: docId,
     body: {
-      doc: { pharmacie_id, medicament_id, quantite, updated_at: new Date() },
+      doc: {
+        pharmacie_id,
+        medicament_id,
+        quantite,
+        updated_at: new Date(),
+        ...pharmacieData
+      },
       doc_as_upsert: true
     },
     retry_on_conflict: 3

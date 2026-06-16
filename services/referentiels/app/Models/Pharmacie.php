@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 class Pharmacie extends Model
 {
     protected $fillable = [
-        'nom', 'adresse', 'telephone', 'horaires', 'statut_verification', 'user_id', 'actif',
+        'nom', 'adresse', 'telephone', 'email', 'horaires', 'statut_verification', 'user_id', 'actif',
     ];
 
     protected $hidden = [];

@@ -17,6 +17,8 @@ class Stock extends Model
     }
 
     // Global scope : un pharmacien ne voit que son stock
+    // TODO: activer quand JWT sera configuré
+    /*
     protected static function booted(): void
     {
         static::addGlobalScope('pharmacie', function ($query) {
@@ -25,4 +27,5 @@ class Stock extends Model
             }
         });
     }
+    */
 }

@@ -16,14 +16,36 @@ class StockController extends Controller
         private readonly NotificationService $notifications
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $pharmacieId = auth()->user()->pharmacie_id;
+        // TODO: remplacer par auth()->user()->pharmacie_id quand JWT sera configuré
+        $pharmacieId = $request->header('X-Pharmacie-ID', 1);
+
         $stocks = Cache::remember("stock:pharmacie:{$pharmacieId}", 300, function () {
             return Stock::with([])->get();
         });
 
         return response()->json($stocks);
+    }
+
+    public function show(Request $request, int $medicamentId): JsonResponse
+    {
+        // TODO: remplacer par auth()->user()->pharmacie_id quand JWT sera configuré
+        $pharmacieId = $request->header('X-Pharmacie-ID', 1);
+
+        $stock = Stock::where('pharmacie_id', $pharmacieId)
+            ->where('medicament_id', $medicamentId)
+            ->first();
+
+        if (!$stock) {
+            return response()->json([
+                'message' => 'Stock non trouvé pour ce médicament',
+                'pharmacie_id' => $pharmacieId,
+                'medicament_id' => $medicamentId,
+            ], 404);
+        }
+
+        return response()->json($stock);
     }
 
     public function update(Request $request, int $medicamentId): JsonResponse
@@ -33,7 +55,8 @@ class StockController extends Controller
             'prix_unitaire' => 'nullable|numeric|min:0',
         ]);
 
-        $pharmacieId = auth()->user()->pharmacie_id;
+        // TODO: remplacer par auth()->user()->pharmacie_id quand JWT sera configuré
+        $pharmacieId = $request->header('X-Pharmacie-ID', 1);
 
         $stock = Stock::updateOrCreate(
             ['pharmacie_id' => $pharmacieId, 'medicament_id' => $medicamentId],

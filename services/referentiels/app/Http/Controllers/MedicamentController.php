@@ -63,21 +63,29 @@ class MedicamentController extends Controller
     public function recherche(Request $request): JsonResponse
     {
         $request->validate([
-            'q' => 'required|string|min:2',
+            'q'         => 'required|string|min:2',
+            'categorie' => 'nullable|string|max:100',
         ]);
 
         $query = $request->input('q');
-        $cacheKey = 'medicaments:search:' . md5($query);
+        $categorie = $request->input('categorie');
+        $cacheKey = 'medicaments:search:' . md5($query . ($categorie ?? ''));
 
-        $results = Cache::remember($cacheKey, self::CACHE_TTL, function () use ($query) {
-            return Medicament::where('actif', true)
+        $results = Cache::remember($cacheKey, self::CACHE_TTL, function () use ($query, $categorie) {
+            $builder = Medicament::where('actif', true)
                 ->where(function ($q) use ($query) {
-                    $q->where('dci', 'ILIKE', "%{$query}%")
-                      ->orWhere('nom_commercial', 'ILIKE', "%{$query}%")
-                      ->orWhere('categorie', 'ILIKE', "%{$query}%");
-                })
-                ->limit(50)
-                ->get();
+                    // Recherche insensible aux accents et à la casse
+                    $q->whereRaw('unaccent(dci) ILIKE unaccent(?)', ["%{$query}%"])
+                      ->orWhereRaw('unaccent(nom_commercial) ILIKE unaccent(?)', ["%{$query}%"])
+                      ->orWhereRaw('unaccent(categorie) ILIKE unaccent(?)', ["%{$query}%"]);
+                });
+
+            // Filtre additionnel par catégorie si fourni
+            if ($categorie) {
+                $builder->whereRaw('unaccent(categorie) ILIKE unaccent(?)', ["%{$categorie}%"]);
+            }
+
+            return $builder->limit(50)->get();
         });
 
         return response()->json(MedicamentResource::collection($results));

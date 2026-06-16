@@ -60,6 +60,8 @@ services:
       - "traefik.http.routers.rabbitmq-mgmt.rule=PathPrefix(`/rabbitmq`)"
       - "traefik.http.routers.rabbitmq-mgmt.entrypoints=web"
       - "traefik.http.services.rabbitmq-mgmt.loadbalancer.server.port=15672"
+      - "traefik.http.middlewares.rabbitmq-strip.stripprefix.prefixes=/rabbitmq"
+      - "traefik.http.routers.rabbitmq-mgmt.middlewares=rabbitmq-strip"
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
@@ -346,33 +348,7 @@ services:
       retries: 3
       start_period: 60s
 
-  # ── Frontend Admin Dashboard ───────────────────────────────────────────────
-
-  admin-dashboard:
-    build:
-      context: ./admin-dashboard
-      dockerfile: Dockerfile
-    container_name: pharma-admin
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.admin.rule=PathPrefix(`/admin`)"
-      - "traefik.http.routers.admin.entrypoints=web"
-      - "traefik.http.services.admin.loadbalancer.server.port=80"
-      - "traefik.http.middlewares.admin-strip.stripprefix.prefixes=/admin"
-      - "traefik.http.routers.admin.middlewares=admin-strip@docker"
-    networks:
-      - pharma-net
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    depends_on:
-      - gateway
-
+ 
 # ── Réseau interne ──────────────────────────────────────────────────────────
 networks:
   pharma-net:
