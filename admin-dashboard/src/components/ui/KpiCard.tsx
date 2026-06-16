@@ -1,10 +1,10 @@
-import { LucideIcon } from '@tabler/icons-react';
 import { ReactNode } from 'react';
+import type { Icon } from '@tabler/icons-react';
 
 interface KpiCardProps {
   title: string;
   value: string | number;
-  icon: LucideIcon;
+  icon: Icon;
   trend?: string;
   trendUp?: boolean;
   color?: 'primary' | 'success' | 'warning' | 'danger' | 'info';
