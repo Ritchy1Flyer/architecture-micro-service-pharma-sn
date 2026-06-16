@@ -1,30 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  IconLogout,
-  IconPill,
-  IconMapPin,
-  IconPackage,
-  IconEdit,
-  IconCheck,
-  IconX,
-  IconTrendingUp,
-  IconTrendingDown,
-  IconAlertCircle,
-  IconShoppingCart,
-  IconCurrencyDollar,
-  IconUsers,
-  IconHome,
-  IconChartBar,
-  IconFileText,
-  IconSettings,
-  IconBell,
-  IconSearch,
-  IconPlus,
-  IconTrash,
-  IconDownload,
-  IconCalendar,
-  IconClipboardList
+  IconLogout, IconPill, IconMapPin, IconPackage, IconEdit, IconCheck, IconX,
+  IconTrendingUp, IconTrendingDown, IconAlertCircle, IconShoppingCart,
+  IconCurrencyDollar, IconUsers, IconHome, IconChartBar, IconFileText,
+  IconSettings, IconBell, IconSearch, IconPlus, IconTrash, IconDownload,
+  IconCalendar, IconClipboardList, IconPrinter, IconEye, IconFilter
 } from '@tabler/icons-react';
 import authService from '../services/authService';
 import stockService from '../services/stockService';
@@ -39,6 +20,11 @@ export default function Dashboard() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const navigate = useNavigate();
 
+  // États pour les modules
+  const [ventes, setVentes] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [commandes, setCommandes] = useState([]);
+
   useEffect(() => {
     const currentUser = authService.getCurrentUser();
     if (!currentUser) {
@@ -47,6 +33,7 @@ export default function Dashboard() {
     }
     setUser(currentUser);
     loadData();
+    loadMockData();
   }, [navigate]);
 
   const loadData = async () => {
@@ -62,6 +49,33 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadMockData = () => {
+    // Données de démonstration pour les ventes
+    setVentes([
+      { id: 1, date: '2026-06-16', client: 'Fatou Sall', montant: 15000, statut: 'payé' },
+      { id: 2, date: '2026-06-16', client: 'Moussa Ndiaye', montant: 8500, statut: 'payé' },
+      { id: 3, date: '2026-06-15', client: 'Awa Diop', montant: 22000, statut: 'en attente' },
+      { id: 4, date: '2026-06-15', client: 'Cheikh Fall', montant: 12500, statut: 'payé' },
+      { id: 5, date: '2026-06-14', client: 'Mariama Ba', montant: 9800, statut: 'payé' },
+    ]);
+
+    // Données clients
+    setClients([
+      { id: 1, nom: 'Fatou Sall', telephone: '+221 77 123 45 67', email: 'fatou@email.sn', derniere_visite: '2026-06-16' },
+      { id: 2, nom: 'Moussa Ndiaye', telephone: '+221 76 234 56 78', email: 'moussa@email.sn', derniere_visite: '2026-06-16' },
+      { id: 3, nom: 'Awa Diop', telephone: '+221 78 345 67 89', email: 'awa@email.sn', derniere_visite: '2026-06-15' },
+      { id: 4, nom: 'Cheikh Fall', telephone: '+221 77 456 78 90', email: 'cheikh@email.sn', derniere_visite: '2026-06-15' },
+      { id: 5, nom: 'Mariama Ba', telephone: '+221 76 567 89 01', email: 'mariama@email.sn', derniere_visite: '2026-06-14' },
+    ]);
+
+    // Données commandes
+    setCommandes([
+      { id: 1, fournisseur: 'Laborex Sénégal', date: '2026-06-10', montant: 850000, statut: 'livrée', articles: 25 },
+      { id: 2, fournisseur: 'PharmaDistrib', date: '2026-06-12', montant: 450000, statut: 'en cours', articles: 15 },
+      { id: 3, fournisseur: 'MedSupply', date: '2026-06-14', montant: 320000, statut: 'en attente', articles: 12 },
+    ]);
   };
 
   const handleLogout = () => {
@@ -83,7 +97,8 @@ export default function Dashboard() {
 
   const handleDeleteStock = (id) => {
     if (window.confirm('Confirmer la suppression ?')) {
-      alert('Fonctionnalité en développement');
+      setStocks(stocks.filter(s => s.id !== id));
+      alert('Stock supprimé avec succès');
     }
   };
 
@@ -92,7 +107,10 @@ export default function Dashboard() {
     totalStock: stocks.length,
     stockFaible: stocks.filter(s => s.quantite < 10).length,
     stockEpuise: stocks.filter(s => s.quantite === 0).length,
-    valeurTotale: stocks.reduce((sum, s) => sum + (s.quantite * s.prix_unitaire), 0)
+    valeurTotale: stocks.reduce((sum, s) => sum + (s.quantite * s.prix_unitaire), 0),
+    ventesJour: ventes.filter(v => v.date === '2026-06-16').reduce((sum, v) => sum + v.montant, 0),
+    clientsActifs: clients.length,
+    commandesEnCours: commandes.filter(c => c.statut === 'en cours').length
   };
 
   if (loading) {
@@ -125,7 +143,7 @@ export default function Dashboard() {
   return (
     <div className="page">
       {/* Sidebar */}
-      <aside className={`navbar navbar-vertical navbar-expand-lg ${sidebarCollapsed ? 'navbar-collapsed' : ''}`} data-bs-theme="dark">
+      <aside className="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
         <div className="container-fluid">
           <button className="navbar-toggler" type="button" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
             <span className="navbar-toggler-icon"></span>
@@ -136,13 +154,6 @@ export default function Dashboard() {
               <span className="ms-2">PharmaSN</span>
             </a>
           </h1>
-          <div className="navbar-nav flex-row d-lg-none">
-            <div className="nav-item dropdown">
-              <a href="#" className="nav-link d-flex lh-1 text-reset p-0" data-bs-toggle="dropdown">
-                <span className="avatar avatar-sm" style={{ backgroundImage: `url(https://ui-avatars.com/api/?name=${user?.utilisateur?.prenom}+${user?.utilisateur?.nom}&background=206bc4&color=fff)` }}></span>
-              </a>
-            </div>
-          </div>
           <div className="collapse navbar-collapse" id="sidebar-menu">
             <ul className="navbar-nav pt-lg-3">
               {menuItems.map((item) => (
@@ -186,7 +197,7 @@ export default function Dashboard() {
                 </div>
               </a>
               <div className="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
-                <a href="#" className="dropdown-item">Profil</a>
+                <a href="#" className="dropdown-item" onClick={(e) => { e.preventDefault(); setActiveMenu('parametres'); }}>Profil</a>
                 <a href="#" className="dropdown-item">Pharmacie #{user?.utilisateur?.pharmacie_id}</a>
                 <div className="dropdown-divider"></div>
                 <a href="#" className="dropdown-item" onClick={handleLogout}>
@@ -204,24 +215,34 @@ export default function Dashboard() {
           <div className="container-xl">
             <div className="row g-2 align-items-center">
               <div className="col">
-                <div className="page-pretitle">
-                  {menuItems.find(m => m.id === activeMenu)?.label}
-                </div>
+                <div className="page-pretitle">{menuItems.find(m => m.id === activeMenu)?.label}</div>
                 <h2 className="page-title">
                   {activeMenu === 'dashboard' ? 'Tableau de bord' : menuItems.find(m => m.id === activeMenu)?.label}
                 </h2>
               </div>
               <div className="col-auto ms-auto d-print-none">
                 {activeMenu === 'stock' && (
-                  <button className="btn btn-primary">
+                  <button className="btn btn-primary" onClick={() => alert('Fonctionnalité à venir')}>
                     <IconPlus size={16} className="me-1" />
                     Ajouter
                   </button>
                 )}
                 {activeMenu === 'ventes' && (
-                  <button className="btn btn-primary">
+                  <button className="btn btn-primary" onClick={() => alert('Nouvelle vente - Fonctionnalité à venir')}>
                     <IconPlus size={16} className="me-1" />
                     Nouvelle vente
+                  </button>
+                )}
+                {activeMenu === 'clients' && (
+                  <button className="btn btn-primary" onClick={() => alert('Ajouter client - Fonctionnalité à venir')}>
+                    <IconPlus size={16} className="me-1" />
+                    Nouveau client
+                  </button>
+                )}
+                {activeMenu === 'commandes' && (
+                  <button className="btn btn-primary" onClick={() => alert('Nouvelle commande - Fonctionnalité à venir')}>
+                    <IconPlus size={16} className="me-1" />
+                    Nouvelle commande
                   </button>
                 )}
               </div>
@@ -231,31 +252,14 @@ export default function Dashboard() {
 
         <div className="page-body">
           <div className="container-xl">
-            {/* Dashboard */}
-            {activeMenu === 'dashboard' && <DashboardHome stats={stats} stocks={stocks} setActiveMenu={setActiveMenu} />}
-
-            {/* Gestion Stock */}
+            {activeMenu === 'dashboard' && <DashboardHome stats={stats} stocks={stocks} ventes={ventes} setActiveMenu={setActiveMenu} />}
             {activeMenu === 'stock' && <StockManagement stocks={stocks} onUpdate={handleUpdateStock} onDelete={handleDeleteStock} />}
-
-            {/* Ventes */}
-            {activeMenu === 'ventes' && <VentesManagement />}
-
-            {/* Clients */}
-            {activeMenu === 'clients' && <ClientsManagement />}
-
-            {/* Commandes */}
-            {activeMenu === 'commandes' && <CommandesManagement />}
-
-            {/* Catalogue */}
+            {activeMenu === 'ventes' && <VentesManagement ventes={ventes} />}
+            {activeMenu === 'clients' && <ClientsManagement clients={clients} />}
+            {activeMenu === 'commandes' && <CommandesManagement commandes={commandes} />}
             {activeMenu === 'medicaments' && <CatalogueManagement medicaments={medicaments} />}
-
-            {/* Rapports */}
-            {activeMenu === 'rapports' && <RapportsManagement stats={stats} />}
-
-            {/* Recherche */}
+            {activeMenu === 'rapports' && <RapportsManagement stats={stats} ventes={ventes} stocks={stocks} />}
             {activeMenu === 'recherche' && <RechercheProximite />}
-
-            {/* Paramètres */}
             {activeMenu === 'parametres' && <ParametresManagement user={user} />}
           </div>
         </div>
@@ -264,76 +268,66 @@ export default function Dashboard() {
   );
 }
 
-// Composant Dashboard Home
-function DashboardHome({ stats, stocks, setActiveMenu }) {
+// Dashboard Home
+function DashboardHome({ stats, stocks, ventes, setActiveMenu }) {
   return (
     <>
-      {/* Statistiques */}
       <div className="row row-deck row-cards mb-3">
         <div className="col-sm-6 col-lg-3">
-          <div className="card">
+          <div className="card card-sm">
             <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="subheader">Total stock</div>
-              </div>
-              <div className="d-flex align-items-baseline">
-                <div className="h1 mb-0 me-2">{stats.totalStock}</div>
-                <div className="me-auto">
-                  <span className="text-green d-inline-flex align-items-center lh-1">
-                    <IconTrendingUp size={16} className="me-1" />
-                    +12%
-                  </span>
+              <div className="row align-items-center">
+                <div className="col-auto">
+                  <span className="bg-primary text-white avatar"><IconPackage /></span>
+                </div>
+                <div className="col">
+                  <div className="font-weight-medium">{stats.totalStock} Produits</div>
+                  <div className="text-muted">Total stock</div>
                 </div>
               </div>
             </div>
           </div>
         </div>
         <div className="col-sm-6 col-lg-3">
-          <div className="card">
+          <div className="card card-sm">
             <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="subheader">Stock faible</div>
-              </div>
-              <div className="d-flex align-items-baseline">
-                <div className="h1 mb-0 me-2">{stats.stockFaible}</div>
-                <div className="me-auto">
-                  <span className="text-yellow d-inline-flex align-items-center lh-1">
-                    <IconAlertCircle size={16} className="me-1" />
-                    Alerte
-                  </span>
+              <div className="row align-items-center">
+                <div className="col-auto">
+                  <span className="bg-success text-white avatar"><IconCurrencyDollar /></span>
+                </div>
+                <div className="col">
+                  <div className="font-weight-medium">{stats.ventesJour.toLocaleString()} FCFA</div>
+                  <div className="text-muted">Ventes du jour</div>
                 </div>
               </div>
             </div>
           </div>
         </div>
         <div className="col-sm-6 col-lg-3">
-          <div className="card">
+          <div className="card card-sm">
             <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="subheader">Stock épuisé</div>
-              </div>
-              <div className="d-flex align-items-baseline">
-                <div className="h1 mb-0 me-2">{stats.stockEpuise}</div>
-                <div className="me-auto">
-                  <span className="text-red d-inline-flex align-items-center lh-1">
-                    <IconTrendingDown size={16} className="me-1" />
-                    Critique
-                  </span>
+              <div className="row align-items-center">
+                <div className="col-auto">
+                  <span className="bg-info text-white avatar"><IconUsers /></span>
+                </div>
+                <div className="col">
+                  <div className="font-weight-medium">{stats.clientsActifs}</div>
+                  <div className="text-muted">Clients actifs</div>
                 </div>
               </div>
             </div>
           </div>
         </div>
         <div className="col-sm-6 col-lg-3">
-          <div className="card">
+          <div className="card card-sm">
             <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="subheader">Valeur totale</div>
-              </div>
-              <div className="d-flex align-items-baseline">
-                <div className="h1 mb-0 me-2">{Math.round(stats.valeurTotale).toLocaleString()}</div>
-                <div className="me-auto">
-                  <span className="text-muted">FCFA</span>
+              <div className="row align-items-center">
+                <div className="col-auto">
+                  <span className="bg-warning text-white avatar"><IconAlertCircle /></span>
+                </div>
+                <div className="col">
+                  <div className="font-weight-medium">{stats.stockFaible + stats.stockEpuise}</div>
+                  <div className="text-muted">Alertes stock</div>
                 </div>
               </div>
             </div>
@@ -341,76 +335,65 @@ function DashboardHome({ stats, stocks, setActiveMenu }) {
         </div>
       </div>
 
-      {/* Alertes et Actions */}
       <div className="row row-cards">
-        <div className="col-lg-8">
+        <div className="col-lg-6">
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Alertes stock</h3>
+              <h3 className="card-title">Ventes récentes</h3>
             </div>
             <div className="list-group list-group-flush">
-              {stocks.filter(s => s.quantite < 10).slice(0, 5).map((stock) => (
-                <div key={stock.id} className="list-group-item">
+              {ventes.slice(0, 5).map((vente) => (
+                <div key={vente.id} className="list-group-item">
                   <div className="row align-items-center">
                     <div className="col-auto">
-                      <span className={`badge ${stock.quantite === 0 ? 'bg-red' : 'bg-yellow'}`}></span>
+                      <span className="avatar">{vente.client[0]}</span>
                     </div>
                     <div className="col text-truncate">
-                      <div className="text-body">Médicament #{stock.medicament_id}</div>
-                      <small className="d-block text-muted">
-                        {stock.quantite === 0 ? 'Stock épuisé' : `Stock faible: ${stock.quantite} unités`}
-                      </small>
+                      <div className="text-body">{vente.client}</div>
+                      <small className="text-muted">{vente.date}</small>
                     </div>
                     <div className="col-auto">
-                      <button className="btn btn-sm btn-primary" onClick={() => setActiveMenu('stock')}>
-                        Gérer
-                      </button>
+                      <div className="text-end">
+                        <div>{vente.montant.toLocaleString()} FCFA</div>
+                        <span className={`badge ${vente.statut === 'payé' ? 'bg-success' : 'bg-warning'}`}>
+                          {vente.statut}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
+            <div className="card-footer">
+              <a href="#" onClick={(e) => { e.preventDefault(); setActiveMenu('ventes'); }}>Voir toutes les ventes →</a>
+            </div>
           </div>
         </div>
-        <div className="col-lg-4">
+
+        <div className="col-lg-6">
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Actions rapides</h3>
+              <h3 className="card-title">Alertes stock</h3>
             </div>
             <div className="list-group list-group-flush">
-              <a href="#" className="list-group-item list-group-item-action" onClick={(e) => { e.preventDefault(); setActiveMenu('ventes'); }}>
-                <div className="row align-items-center">
-                  <div className="col-auto">
-                    <span className="avatar bg-primary-lt"><IconShoppingCart size={20} /></span>
-                  </div>
-                  <div className="col">
-                    <div>Nouvelle vente</div>
-                    <small className="text-muted">Enregistrer une transaction</small>
-                  </div>
-                </div>
-              </a>
-              <a href="#" className="list-group-item list-group-item-action" onClick={(e) => { e.preventDefault(); setActiveMenu('commandes'); }}>
-                <div className="row align-items-center">
-                  <div className="col-auto">
-                    <span className="avatar bg-success-lt"><IconClipboardList size={20} /></span>
-                  </div>
-                  <div className="col">
-                    <div>Passer commande</div>
-                    <small className="text-muted">Commander auprès des fournisseurs</small>
+              {stocks.filter(s => s.quantite < 10).map((stock) => (
+                <div key={stock.id} className="list-group-item">
+                  <div className="row align-items-center">
+                    <div className="col-auto">
+                      <span className={`badge ${stock.quantite === 0 ? 'bg-danger' : 'bg-warning'}`}></span>
+                    </div>
+                    <div className="col text-truncate">
+                      <div>Médicament #{stock.medicament_id}</div>
+                      <small className="text-muted">
+                        {stock.quantite === 0 ? 'Stock épuisé' : `${stock.quantite} unités restantes`}
+                      </small>
+                    </div>
+                    <div className="col-auto">
+                      <button className="btn btn-sm btn-primary" onClick={() => setActiveMenu('stock')}>Réapprovisionner</button>
+                    </div>
                   </div>
                 </div>
-              </a>
-              <a href="#" className="list-group-item list-group-item-action" onClick={(e) => { e.preventDefault(); setActiveMenu('rapports'); }}>
-                <div className="row align-items-center">
-                  <div className="col-auto">
-                    <span className="avatar bg-info-lt"><IconChartBar size={20} /></span>
-                  </div>
-                  <div className="col">
-                    <div>Générer rapport</div>
-                    <small className="text-muted">Statistiques et analyses</small>
-                  </div>
-                </div>
-              </a>
+              ))}
             </div>
           </div>
         </div>
@@ -419,13 +402,10 @@ function DashboardHome({ stats, stocks, setActiveMenu }) {
   );
 }
 
-// Composant Gestion Stock
+// Stock Management
 function StockManagement({ stocks, onUpdate, onDelete }) {
   const [searchTerm, setSearchTerm] = useState('');
-
-  const filteredStocks = stocks.filter(s =>
-    s.medicament_id.toString().includes(searchTerm)
-  );
+  const filteredStocks = stocks.filter(s => s.medicament_id.toString().includes(searchTerm));
 
   return (
     <div className="card">
@@ -433,16 +413,8 @@ function StockManagement({ stocks, onUpdate, onDelete }) {
         <h3 className="card-title">Gestion du stock</h3>
         <div className="card-actions">
           <div className="input-group input-group-flat">
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              placeholder="Rechercher..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            <span className="input-group-text">
-              <IconSearch size={16} />
-            </span>
+            <input type="text" className="form-control form-control-sm" placeholder="Rechercher..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <span className="input-group-text"><IconSearch size={16} /></span>
           </div>
         </div>
       </div>
@@ -459,12 +431,7 @@ function StockManagement({ stocks, onUpdate, onDelete }) {
           </thead>
           <tbody>
             {filteredStocks.map((stock) => (
-              <StockRow
-                key={stock.id}
-                stock={stock}
-                onUpdate={onUpdate}
-                onDelete={onDelete}
-              />
+              <StockRow key={stock.id} stock={stock} onUpdate={onUpdate} onDelete={onDelete} />
             ))}
           </tbody>
         </table>
@@ -535,74 +502,149 @@ function StockRow({ stock, onUpdate, onDelete }) {
   );
 }
 
-// Autres composants (placeholders fonctionnels)
-function VentesManagement() {
+// Ventes Management
+function VentesManagement({ ventes }) {
+  const [filterStatut, setFilterStatut] = useState('tous');
+  const filteredVentes = filterStatut === 'tous' ? ventes : ventes.filter(v => v.statut === filterStatut);
+  const totalVentes = filteredVentes.reduce((sum, v) => sum + v.montant, 0);
+
   return (
-    <div className="card">
-      <div className="card-header"><h3 className="card-title">Ventes & Facturation</h3></div>
-      <div className="card-body">
-        <div className="empty">
-          <div className="empty-icon"><IconShoppingCart size={48} /></div>
-          <p className="empty-title">Système de vente</p>
-          <p className="empty-subtitle text-muted">Enregistrer les ventes et générer des factures</p>
-          <div className="empty-action"><button className="btn btn-primary"><IconPlus size={16} className="me-1" />Nouvelle vente</button></div>
+    <>
+      <div className="row mb-3">
+        <div className="col">
+          <div className="btn-group" role="group">
+            <button className={`btn ${filterStatut === 'tous' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setFilterStatut('tous')}>
+              Toutes ({ventes.length})
+            </button>
+            <button className={`btn ${filterStatut === 'payé' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setFilterStatut('payé')}>
+              Payées ({ventes.filter(v => v.statut === 'payé').length})
+            </button>
+            <button className={`btn ${filterStatut === 'en attente' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setFilterStatut('en attente')}>
+              En attente ({ventes.filter(v => v.statut === 'en attente').length})
+            </button>
+          </div>
+        </div>
+        <div className="col-auto">
+          <div className="badge bg-primary-lt p-3">Total: {totalVentes.toLocaleString()} FCFA</div>
         </div>
       </div>
-    </div>
+
+      <div className="card">
+        <div className="table-responsive">
+          <table className="table table-vcenter card-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Client</th>
+                <th>Montant</th>
+                <th>Statut</th>
+                <th className="w-1">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredVentes.map((vente) => (
+                <tr key={vente.id}>
+                  <td><IconCalendar size={16} className="me-1" />{vente.date}</td>
+                  <td>{vente.client}</td>
+                  <td><strong>{vente.montant.toLocaleString()} FCFA</strong></td>
+                  <td><span className={`badge ${vente.statut === 'payé' ? 'bg-success' : 'bg-warning'}`}>{vente.statut}</span></td>
+                  <td>
+                    <div className="btn-list">
+                      <button className="btn btn-sm btn-icon btn-ghost-primary" title="Voir"><IconEye size={16} /></button>
+                      <button className="btn btn-sm btn-icon btn-ghost-info" title="Imprimer"><IconPrinter size={16} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 
-function ClientsManagement() {
+// Clients Management
+function ClientsManagement({ clients }) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const filteredClients = clients.filter(c =>
+    c.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.telephone.includes(searchTerm) ||
+    c.email.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="card">
-      <div className="card-header"><h3 className="card-title">Gestion des clients</h3></div>
-      <div className="card-body">
-        <div className="empty">
-          <div className="empty-icon"><IconUsers size={48} /></div>
-          <p className="empty-title">Base clients</p>
-          <p className="empty-subtitle text-muted">Gérer les informations clients et l'historique</p>
-          <div className="empty-action"><button className="btn btn-primary"><IconPlus size={16} className="me-1" />Ajouter client</button></div>
+    <>
+      <div className="row mb-3">
+        <div className="col">
+          <div className="input-group">
+            <input type="text" className="form-control" placeholder="Rechercher un client..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <button className="btn btn-icon" type="button"><IconSearch size={20} /></button>
+          </div>
         </div>
       </div>
-    </div>
+
+      <div className="row row-cards">
+        {filteredClients.map((client) => (
+          <div key={client.id} className="col-md-6 col-lg-4">
+            <div className="card">
+              <div className="card-body">
+                <div className="d-flex align-items-center mb-3">
+                  <span className="avatar avatar-lg me-3" style={{ backgroundImage: `url(https://ui-avatars.com/api/?name=${client.nom}&background=random)` }}></span>
+                  <div>
+                    <div className="h3 m-0">{client.nom}</div>
+                    <div className="text-muted"><small>Dernière visite: {client.derniere_visite}</small></div>
+                  </div>
+                </div>
+                <div className="mb-2"><IconUsers size={16} className="me-2" />{client.telephone}</div>
+                <div className="mb-3"><IconFileText size={16} className="me-2" />{client.email}</div>
+                <div className="btn-list">
+                  <button className="btn btn-sm btn-primary"><IconEye size={16} className="me-1" />Voir détails</button>
+                  <button className="btn btn-sm btn-outline-primary"><IconEdit size={16} /></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
-function CommandesManagement() {
-  return (
-    <div className="card">
-      <div className="card-header"><h3 className="card-title">Gestion des commandes</h3></div>
-      <div className="card-body">
-        <div className="empty">
-          <div className="empty-icon"><IconClipboardList size={48} /></div>
-          <p className="empty-title">Commandes fournisseurs</p>
-          <p className="empty-subtitle text-muted">Passer et suivre les commandes</p>
-          <div className="empty-action"><button className="btn btn-primary"><IconPlus size={16} className="me-1" />Nouvelle commande</button></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CatalogueManagement({ medicaments }) {
+// Commandes Management
+function CommandesManagement({ commandes }) {
   return (
     <div className="row row-cards">
-      {medicaments.slice(0, 12).map((med, idx) => (
-        <div key={idx} className="col-sm-6 col-lg-4">
-          <div className="card card-sm">
+      {commandes.map((commande) => (
+        <div key={commande.id} className="col-12">
+          <div className="card">
             <div className="card-body">
               <div className="row align-items-center">
                 <div className="col-auto">
-                  <span className="bg-primary text-white avatar"><IconPill size={24} /></span>
+                  <span className="avatar avatar-lg bg-primary-lt"><IconClipboardList size={32} /></span>
                 </div>
                 <div className="col">
-                  <div className="font-weight-medium">{med.nom_commercial || med.dci}</div>
-                  <div className="text-muted">{med.dci}</div>
+                  <div className="h3 m-0">{commande.fournisseur}</div>
+                  <div className="text-muted">
+                    <IconCalendar size={16} className="me-1" />
+                    {commande.date} • {commande.articles} articles
+                  </div>
                 </div>
-              </div>
-              <div className="mt-3">
-                <span className="badge bg-blue-lt me-1">{med.forme}</span>
-                <span className="badge bg-green-lt">{med.dosage}</span>
+                <div className="col-auto">
+                  <div className="text-end">
+                    <div className="h2 m-0">{commande.montant.toLocaleString()} FCFA</div>
+                    <span className={`badge ${
+                      commande.statut === 'livrée' ? 'bg-success' :
+                      commande.statut === 'en cours' ? 'bg-info' : 'bg-warning'
+                    }`}>{commande.statut}</span>
+                  </div>
+                </div>
+                <div className="col-auto">
+                  <div className="btn-list">
+                    <button className="btn btn-primary"><IconEye size={16} className="me-1" />Détails</button>
+                    <button className="btn btn-outline-primary"><IconPrinter size={16} /></button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -612,32 +654,160 @@ function CatalogueManagement({ medicaments }) {
   );
 }
 
-function RapportsManagement({ stats }) {
+// Catalogue Management
+function CatalogueManagement({ medicaments }) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const filteredMeds = medicaments.filter(m =>
+    m.nom_commercial?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    m.dci?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="row row-cards">
-      <div className="col-12">
-        <div className="card">
-          <div className="card-header"><h3 className="card-title">Rapports et statistiques</h3></div>
-          <div className="card-body">
-            <div className="row mb-3">
-              <div className="col-md-6">
-                <div className="card">
-                  <div className="card-body text-center">
-                    <div className="h1 text-primary">{stats.totalStock}</div>
-                    <div>Références en stock</div>
+    <>
+      <div className="row mb-3">
+        <div className="col">
+          <div className="input-group">
+            <input type="text" className="form-control" placeholder="Rechercher un médicament..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <button className="btn btn-icon" type="button"><IconSearch size={20} /></button>
+          </div>
+        </div>
+      </div>
+
+      <div className="row row-cards">
+        {filteredMeds.map((med, idx) => (
+          <div key={idx} className="col-sm-6 col-lg-4">
+            <div className="card">
+              <div className="card-body">
+                <div className="d-flex align-items-center mb-3">
+                  <span className="avatar avatar-lg bg-primary text-white me-3"><IconPill size={32} /></span>
+                  <div>
+                    <div className="h4 m-0">{med.nom_commercial || med.dci}</div>
+                    <div className="text-muted">{med.dci}</div>
                   </div>
                 </div>
+                <div className="mb-2">
+                  <span className="badge bg-blue-lt me-1">{med.forme}</span>
+                  <span className="badge bg-green-lt me-1">{med.dosage}</span>
+                </div>
+                <div className="text-muted"><small>{med.categorie}</small></div>
               </div>
-              <div className="col-md-6">
-                <div className="card">
-                  <div className="card-body text-center">
-                    <div className="h1 text-success">{Math.round(stats.valeurTotale).toLocaleString()}</div>
-                    <div>Valeur totale (FCFA)</div>
-                  </div>
-                </div>
+              <div className="card-footer">
+                <button className="btn btn-sm btn-primary w-100"><IconPlus size={16} className="me-1" />Ajouter au stock</button>
               </div>
             </div>
-            <button className="btn btn-primary"><IconDownload size={16} className="me-1" />Exporter PDF</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// Rapports Management
+function RapportsManagement({ stats, ventes, stocks }) {
+  return (
+    <>
+      <div className="row row-cards mb-3">
+        <div className="col-md-6 col-lg-3">
+          <div className="card">
+            <div className="card-body text-center">
+              <div className="h1 text-primary">{ventes.reduce((sum, v) => sum + v.montant, 0).toLocaleString()}</div>
+              <div>Chiffre d'affaires total (FCFA)</div>
+            </div>
+          </div>
+        </div>
+        <div className="col-md-6 col-lg-3">
+          <div className="card">
+            <div className="card-body text-center">
+              <div className="h1 text-success">{ventes.length}</div>
+              <div>Nombre de ventes</div>
+            </div>
+          </div>
+        </div>
+        <div className="col-md-6 col-lg-3">
+          <div className="card">
+            <div className="card-body text-center">
+              <div className="h1 text-info">{stocks.length}</div>
+              <div>Produits en stock</div>
+            </div>
+          </div>
+        </div>
+        <div className="col-md-6 col-lg-3">
+          <div className="card">
+            <div className="card-body text-center">
+              <div className="h1 text-warning">{Math.round(ventes.reduce((sum, v) => sum + v.montant, 0) / ventes.length).toLocaleString()}</div>
+              <div>Panier moyen (FCFA)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">Générer un rapport</h3>
+        </div>
+        <div className="card-body">
+          <div className="row mb-3">
+            <div className="col-md-4">
+              <label className="form-label">Type de rapport</label>
+              <select className="form-select">
+                <option>Ventes journalières</option>
+                <option>Ventes mensuelles</option>
+                <option>État des stocks</option>
+                <option>Clients actifs</option>
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label">Date de début</label>
+              <input type="date" className="form-control" defaultValue="2026-06-01" />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label">Date de fin</label>
+              <input type="date" className="form-control" defaultValue="2026-06-16" />
+            </div>
+          </div>
+          <div className="btn-list">
+            <button className="btn btn-primary"><IconDownload size={16} className="me-1" />Télécharger PDF</button>
+            <button className="btn btn-outline-primary"><IconFileText size={16} className="me-1" />Exporter Excel</button>
+            <button className="btn btn-outline-primary"><IconPrinter size={16} className="me-1" />Imprimer</button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// Recherche Proximité
+function RechercheProximite() {
+  const [recherche, setRecherche] = useState({ medicament: '', rayon: 5 });
+
+  return (
+    <div className="row row-cards">
+      <div className="col-lg-4">
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Rechercher</h3>
+          </div>
+          <div className="card-body">
+            <div className="mb-3">
+              <label className="form-label">Médicament</label>
+              <input type="text" className="form-control" placeholder="Nom du médicament..." value={recherche.medicament} onChange={(e) => setRecherche({...recherche, medicament: e.target.value})} />
+            </div>
+            <div className="mb-3">
+              <label className="form-label">Rayon de recherche: {recherche.rayon} km</label>
+              <input type="range" className="form-range" min="1" max="50" value={recherche.rayon} onChange={(e) => setRecherche({...recherche, rayon: e.target.value})} />
+            </div>
+            <button className="btn btn-primary w-100"><IconMapPin size={16} className="me-1" />Rechercher</button>
+          </div>
+        </div>
+      </div>
+      <div className="col-lg-8">
+        <div className="card" style={{ height: '500px' }}>
+          <div className="card-body d-flex align-items-center justify-content-center">
+            <div className="empty">
+              <div className="empty-icon"><IconMapPin size={48} /></div>
+              <p className="empty-title">Carte interactive</p>
+              <p className="empty-subtitle text-muted">La carte sera affichée ici avec les pharmacies à proximité</p>
+            </div>
           </div>
         </div>
       </div>
@@ -645,45 +815,59 @@ function RapportsManagement({ stats }) {
   );
 }
 
-function RechercheProximite() {
-  return (
-    <div className="card">
-      <div className="card-body">
-        <div className="empty">
-          <div className="empty-icon"><IconMapPin size={48} /></div>
-          <p className="empty-title">Recherche de pharmacies</p>
-          <p className="empty-subtitle text-muted">Trouvez les pharmacies à proximité avec géolocalisation</p>
-          <div className="empty-action"><button className="btn btn-primary"><IconMapPin size={16} className="me-1" />Activer géolocalisation</button></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
+// Paramètres Management
 function ParametresManagement({ user }) {
   return (
     <div className="row row-cards">
-      <div className="col-12">
+      <div className="col-lg-6">
         <div className="card">
-          <div className="card-header"><h3 className="card-title">Paramètres de la pharmacie</h3></div>
+          <div className="card-header">
+            <h3 className="card-title">Informations de la pharmacie</h3>
+          </div>
           <div className="card-body">
             <div className="mb-3">
               <label className="form-label">Nom de la pharmacie</label>
-              <input type="text" className="form-control" defaultValue="Pharmacie Exemple" />
+              <input type="text" className="form-control" defaultValue="Pharmacie Centrale Dakar" />
             </div>
             <div className="mb-3">
               <label className="form-label">Adresse</label>
-              <input type="text" className="form-control" placeholder="Adresse complète" />
+              <input type="text" className="form-control" defaultValue="Avenue Bourguiba, Dakar" />
             </div>
             <div className="mb-3">
               <label className="form-label">Téléphone</label>
-              <input type="tel" className="form-control" placeholder="+221 XX XXX XX XX" />
+              <input type="tel" className="form-control" defaultValue="+221 33 123 45 67" />
             </div>
             <div className="mb-3">
               <label className="form-label">Email</label>
               <input type="email" className="form-control" defaultValue={user?.utilisateur?.email} />
             </div>
             <button className="btn btn-primary">Enregistrer</button>
+          </div>
+        </div>
+      </div>
+      <div className="col-lg-6">
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Mon profil</h3>
+          </div>
+          <div className="card-body">
+            <div className="mb-3">
+              <label className="form-label">Prénom</label>
+              <input type="text" className="form-control" defaultValue={user?.utilisateur?.prenom} />
+            </div>
+            <div className="mb-3">
+              <label className="form-label">Nom</label>
+              <input type="text" className="form-control" defaultValue={user?.utilisateur?.nom} />
+            </div>
+            <div className="mb-3">
+              <label className="form-label">Rôle</label>
+              <input type="text" className="form-control" defaultValue={user?.utilisateur?.role} disabled />
+            </div>
+            <div className="mb-3">
+              <label className="form-label">Nouveau mot de passe</label>
+              <input type="password" className="form-control" placeholder="••••••••" />
+            </div>
+            <button className="btn btn-primary">Mettre à jour</button>
           </div>
         </div>
       </div>
